@@ -1070,15 +1070,18 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
     config = dict(cursor.fetchall())
 
-    # Adiciona bandeira para cálculo correto
+    # Adiciona configurações de texto e bandeira para cálculo correto
 
-    cursor.execute("SELECT valor FROM configuracoes_texto WHERE chave='bandeira_tipo'")
+    cursor.execute("SELECT chave, valor FROM configuracoes_texto")
 
-    row_bnd = cursor.fetchone()
+    cfg_txt = dict(cursor.fetchall()) if cursor else {}
 
-    config["bandeira_tipo"] = row_bnd[0] if row_bnd else "verde"
+    config["bandeira_tipo"] = cfg_txt.get("bandeira_tipo", "verde")
 
     config["tarifa_bandeira"] = None
+
+    agora_dt = datetime.now()
+    emissao_txt = agora_dt.strftime("%d/%m/%Y %H:%M:%S")
 
     if fatura_id:
 
@@ -1098,7 +1101,9 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
         titulo_fatura = f"FATURA DE ENERGIA - REF. {mes_ref}"
 
-        periodo_str = f"Período: {dt_ini} a {dt_fim}"
+        mes_ref_badge = f"{mes_ref} (Fechada)"
+
+        periodo_ciclo_txt = f"{dt_ini} a {dt_fim}"
 
     else:
 
@@ -1114,11 +1119,16 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
         custos = calcular_custo(consumo, config)
 
-        agora = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+        dia_fechamento = int(float(config.get("dia_fechamento", 5)))
+        dt_ini_ciclo = obter_data_inicio_ciclo(config, cfg_txt, agora_dt)
+        dt_fech_prev, dias_ciclo_prev = obter_janela_ciclo_atual(dt_ini_ciclo, dia_fechamento)
+        mes_ref_calc = calcular_mes_referencia_ciclo_aberto(dt_ini_ciclo, dia_fechamento, agora_dt)
 
-        titulo_fatura = "DEMONSTRATIVO DE FATURA ATUAL (EM ABERTO)"
+        titulo_fatura = f"DEMONSTRATIVO DE FATURA ATUAL - REF. {mes_ref_calc} (EM ABERTO)"
 
-        periodo_str = f"Emissão em Tempo Real: {agora}"
+        mes_ref_badge = f"{mes_ref_calc} (Em Aberto)"
+
+        periodo_ciclo_txt = f"{dt_ini_ciclo.strftime('%d/%m/%Y')} até {agora_dt.strftime('%d/%m/%Y')} (Prev. fechamento: {dt_fech_prev.strftime('%d/%m/%Y')} • ciclo {dias_ciclo_prev}d)"
 
     conn.close()
 
@@ -1149,9 +1159,9 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
       .subtitle {{ color: #64748b; font-size: 13px; margin: 4px 0 0 0; }}
 
-      .kpi-grid {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 25px; }}
+      .kpi-grid {{ display: table; width: 100%; table-layout: fixed; background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 25px; box-sizing: border-box; }}
 
-      .kpi-item {{ font-size: 12px; color: #64748b; }}
+      .kpi-item {{ display: table-cell; width: 33.33%; font-size: 12px; color: #64748b; vertical-align: top; padding-right: 10px; }}
 
       .kpi-val {{ font-size: 18px; font-weight: 700; color: #0f172a; margin-top: 4px; }}
 
@@ -1177,7 +1187,8 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
           <div class='subtitle'>{titulo_fatura}</div>
 
-          <p style='font-size:12px;color:#64748b;margin:6px 0 0 0;'><b>{periodo_str}</b> | <b>Unidade Consumidora:</b> #48291 | <b>Bandeira:</b> {band_nome}</p>
+          <p style='font-size:12px;color:#334155;margin:8px 0 0 0;'><b>Mês de Referência:</b> {mes_ref_badge} | <b>Período do Ciclo:</b> {periodo_ciclo_txt}</p>
+          <p style='font-size:11px;color:#64748b;margin:4px 0 0 0;'><b>Emissão:</b> {emissao_txt} | <b>Unidade Consumidora:</b> #48291 | <b>Bandeira:</b> {band_nome}</p>
 
         </div>
 

@@ -398,10 +398,13 @@
 
                             </div>
 
-                            <div class="flex items-center justify-between mt-1 text-[11px]">
+                            <div class="flex items-center justify-between mt-1 text-[11px] flex-wrap gap-1">
 
                                 <span class="text-slate-400">Início: <span id="data-inicio-ciclo"
-                                        class="text-emerald-400">-</span></span>
+                                        class="text-emerald-400">-</span>
+                                    <span id="mes-ref-ciclo"
+                                        class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/25 text-[10px]">Ref. --/----</span>
+                                </span>
 
                                 <button type="button" onclick="sincronizarZerarCiclo()"
                                     class="text-emerald-400 hover:text-emerald-300 font-semibold underline ml-2">Zerar
@@ -580,9 +583,11 @@
 
                 <h3 class="text-2xl font-black mt-1 text-purple-300" id="kpi-projection-cost">R$ 0,00</h3>
 
-                <div class="flex items-center mt-2 text-xs text-slate-400 font-medium">
+                <div class="flex items-center justify-between mt-2 text-xs text-slate-400 font-medium gap-1 flex-wrap">
 
                     <span>Média: <span id="kpi-average" class="font-bold text-slate-300 ml-1">0 kWh/dia</span></span>
+
+                    <span id="kpi-ciclo-dias" class="text-[10px] text-purple-400/90 font-semibold">ciclo --d</span>
 
                 </div>
 
@@ -614,7 +619,7 @@
 
                 <div class="flex flex-wrap items-center gap-2">
 
-                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-1 flex items-center">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-1 flex flex-wrap items-center gap-0.5">
 
                         <button onclick="selecionarPeriodo('diario')" id="btn-period-diario"
                             class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white transition-all">Hoje
@@ -624,13 +629,17 @@
                             class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Últimos
                             7 Dias</button>
 
+                        <button onclick="selecionarPeriodo('ciclo')" id="btn-period-ciclo"
+                            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Ciclo
+                            Atual</button>
+
                         <button onclick="selecionarPeriodo('mensal')" id="btn-period-mensal"
                             class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Últimos
                             30 Dias</button>
 
                         <button onclick="selecionarPeriodo('anual')" id="btn-period-anual"
-                            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Mês
-                            a Mês</button>
+                            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Por
+                            Ciclo (12m)</button>
 
                     </div>
 
@@ -1407,6 +1416,13 @@
 
                 document.getElementById('data-inicio-ciclo').innerText = data.data_inicio_ciclo;
 
+                if (data.mes_referencia_ciclo) {
+                    window.mesRefCicloAtual = data.mes_referencia_ciclo;
+                    window.dataInicioCicloAtual = data.data_inicio_ciclo;
+                    const mesRefEl = document.getElementById('mes-ref-ciclo');
+                    if (mesRefEl) mesRefEl.innerText = `Ref. ${data.mes_referencia_ciclo}`;
+                }
+
                 document.getElementById('dias-decorridos').innerText = data.dias_decorridos;
 
                 // Atualiza Potência Ativa (Watts) e Custo Horário em Tempo Real
@@ -1436,6 +1452,14 @@
                 document.getElementById('kpi-peak').innerText = `${data.pico_demanda.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kW`;
 
                 document.getElementById('kpi-average').innerText = `${data.media_diaria.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh/dia`;
+
+                const cicloDiasEl = document.getElementById('kpi-ciclo-dias');
+                if (cicloDiasEl && data.dias_ciclo_previsto) {
+                    const projKwh = (data.projecao_kwh !== undefined && data.projecao_kwh !== null)
+                        ? `~${data.projecao_kwh.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kWh • `
+                        : '';
+                    cicloDiasEl.innerText = `${projKwh}ciclo ${data.dias_ciclo_previsto}d`;
+                }
 
                 document.getElementById('kpi-projection-cost').innerText = `R$ ${data.projecao_custo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
 
@@ -1724,7 +1748,9 @@
 
         async function fecharFaturaAtual() {
 
-            if (!confirm("Deseja fechar o ciclo atual e arquivar esta fatura no histórico?\nA leitura atual se tornará a nova leitura inicial para o próximo mês.")) return;
+            const refInfo = window.mesRefCicloAtual ? ` (Ref. ${window.mesRefCicloAtual} • Início: ${window.dataInicioCicloAtual || '-'})` : '';
+
+            if (!confirm(`Deseja fechar o ciclo atual${refInfo} e arquivar esta fatura no histórico?\nA leitura atual se tornará a nova leitura inicial para o próximo ciclo.`)) return;
 
             try {
 
@@ -1904,7 +1930,7 @@
 
             periodoAtual = periodo;
 
-            ['diario', 'semanal', 'mensal', 'anual'].forEach(p => {
+            ['diario', 'semanal', 'ciclo', 'mensal', 'anual'].forEach(p => {
 
                 const btn = document.getElementById(`btn-period-${p}`);
 
@@ -1941,6 +1967,13 @@
                 return;
 
             }
+
+            periodoAtual = 'custom';
+
+            ['diario', 'semanal', 'ciclo', 'mensal', 'anual'].forEach(p => {
+                const btn = document.getElementById(`btn-period-${p}`);
+                if (btn) btn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all';
+            });
 
             carregarGrafico('custom', dtIni, dtFim);
 

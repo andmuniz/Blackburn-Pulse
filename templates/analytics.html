@@ -54,44 +54,44 @@
 
     <!-- Top Navigation Header -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full pt-6">
-        <header class="flex flex-col xl:flex-row items-start xl:items-center justify-between pb-6 border-b border-slate-800/80 gap-4">
+        <header class="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-6 border-b border-slate-800/80 gap-4">
             
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
                 <a href="/" class="shrink-0 group" title="Voltar ao Painel Principal">
-                    <img src="/static/logoblack.svg" alt="Blackburn-Pulse" class="h-11 sm:h-13 md:h-14 w-auto hidden dark:block logo-theme-dark transition-transform group-hover:scale-105">
-                    <img src="/static/logowhite.svg" alt="Blackburn-Pulse" class="h-11 sm:h-13 md:h-14 w-auto block dark:hidden logo-theme-light transition-transform group-hover:scale-105">
+                    <img src="/static/logoblack.svg" alt="Blackburn-Pulse" class="h-10 sm:h-12 w-auto hidden dark:block logo-theme-dark transition-transform group-hover:scale-105">
+                    <img src="/static/logowhite.svg" alt="Blackburn-Pulse" class="h-10 sm:h-12 w-auto block dark:hidden logo-theme-light transition-transform group-hover:scale-105">
                 </a>
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-2">
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-black tracking-wider uppercase bg-purple-500/10 text-purple-400 border border-purple-500/20 font-bold">Analytics & Relatórios</span>
                     </div>
-                    <p class="text-xs text-slate-400 mt-0.5">Diagnóstico avançado de consumo, perfil horário das 24 horas, picos e consolidado de faturas</p>
+                    <p class="text-xs text-slate-400 mt-0.5 max-w-md">Diagnóstico avançado de consumo, perfil horário das 24h, picos e consolidado de faturas</p>
                 </div>
             </div>
 
-            <!-- Botões de Ação do Topo (100% Linear em Linha Única) -->
-            <div class="flex items-center flex-nowrap gap-2 overflow-x-auto max-w-full no-print py-0.5">
-                <a href="/" class="shrink-0 inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition-all hover:border-slate-700 shadow-sm" title="Voltar ao Painel">
+            <!-- Botões de Ação do Topo -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 no-print">
+                <a href="/" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all hover:border-slate-700 shadow-sm whitespace-nowrap" title="Voltar ao Painel">
                     <i class="fa-solid fa-arrow-left text-slate-400"></i>
                     <span>Voltar</span>
                 </a>
-                <a href="/manual" class="shrink-0 inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition-all hover:border-cyan-500/30 shadow-sm" title="Manual do Usuário">
+                <a href="/manual" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-800 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all hover:border-cyan-500/30 shadow-sm whitespace-nowrap" title="Manual do Usuário">
                     <i class="fa-solid fa-book-open text-cyan-400"></i>
                     <span>Manual</span>
                 </a>
-                <a href="/auditoria" class="shrink-0 inline-flex items-center gap-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition-all hover:border-indigo-400 shadow-sm" title="Auditorias e Logs do Sistema">
+                <a href="/auditoria" class="inline-flex items-center gap-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all hover:border-indigo-400 shadow-sm whitespace-nowrap" title="Auditorias e Logs do Sistema">
                     <i class="fa-solid fa-clipboard-list text-indigo-400"></i>
                     <span>Auditoria</span>
                 </a>
-                <button onclick="exportarCSV()" class="shrink-0 inline-flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm" title="Baixar dados em planilha CSV / Excel">
+                <button onclick="exportarCSV()" class="inline-flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all shadow-sm whitespace-nowrap" title="Baixar dados em planilha CSV / Excel">
                     <i class="fa-solid fa-file-excel text-emerald-400"></i>
                     <span>Exportar</span>
                 </button>
-                <button onclick="window.print()" class="shrink-0 inline-flex items-center gap-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm" title="Imprimir Relatório">
+                <button onclick="window.print()" class="inline-flex items-center gap-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all shadow-sm whitespace-nowrap" title="Imprimir Relatório">
                     <i class="fa-solid fa-print text-purple-400"></i>
                     <span>Imprimir</span>
                 </button>
-                <button id="themeToggle" class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors border border-slate-800 shadow-sm" title="Alternar Tema Claro / Escuro">
+                <button id="themeToggle" class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors border border-slate-800 shadow-sm shrink-0" title="Alternar Tema Claro / Escuro">
                     <i class="fa-solid fa-moon dark:hidden text-amber-400 text-xs sm:text-sm"></i>
                     <i class="fa-solid fa-sun hidden dark:block text-amber-300 text-xs sm:text-sm"></i>
                 </button>
@@ -100,22 +100,24 @@
 
         <!-- Barra de Filtros de Período -->
         <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-sm no-print mt-6">
-            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+            <div class="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
                 
                 <!-- Pílulas de Seleção Rápida -->
                 <div class="flex flex-wrap items-center gap-2" id="periodos-container">
                     <span class="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1.5">
                         <i class="fa-solid fa-calendar-days text-purple-400"></i> Período:
                     </span>
+                    <button onclick="mudarPeriodo('ciclo_atual')" id="btn-p-ciclo_atual" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-500/50 bg-purple-600/20 text-purple-300 shadow-sm transition-all">Ciclo Atual</button>
+                    <button onclick="mudarPeriodo('ciclo_anterior')" id="btn-p-ciclo_anterior" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Ciclo Anterior</button>
                     <button onclick="mudarPeriodo('24h')" id="btn-p-24h" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Hoje (24h)</button>
                     <button onclick="mudarPeriodo('7d')" id="btn-p-7d" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Últimos 7 Dias</button>
-                    <button onclick="mudarPeriodo('30d')" id="btn-p-30d" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-500/50 bg-purple-600/20 text-purple-300 shadow-sm transition-all">Últimos 30 Dias</button>
-                    <button onclick="mudarPeriodo('mes_atual')" id="btn-p-mes_atual" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Mês Atual</button>
-                    <button onclick="mudarPeriodo('ano')" id="btn-p-ano" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Ano Completo</button>
+                    <button onclick="mudarPeriodo('30d')" id="btn-p-30d" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Últimos 30 Dias</button>
+                    <button onclick="mudarPeriodo('mes_atual')" id="btn-p-mes_atual" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Mês Calendário</button>
+                    <button onclick="mudarPeriodo('ano')" id="btn-p-ano" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Por Ciclos (12m)</button>
                 </div>
 
                 <!-- Filtro por Intervalo de Datas -->
-                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto">
                     <span class="text-xs text-slate-400 font-medium">De:</span>
                     <input type="date" id="filtro-data-inicio" class="bg-slate-950 border border-slate-800 text-white text-xs px-2.5 py-1.5 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none">
                     <span class="text-xs text-slate-400 font-medium">Até:</span>
@@ -124,6 +126,13 @@
                         <i class="fa-solid fa-filter mr-1"></i> Filtrar
                     </button>
                 </div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span class="flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-info text-purple-400"></i>
+                    <span>Referência em exibição: <strong id="badge-periodo-ativo" class="text-slate-200">Carregando ciclo...</strong></span>
+                </span>
+                <span class="text-slate-500">Faturas consideram o mês predominante do ciclo de medição</span>
             </div>
         </section>
 
@@ -225,15 +234,15 @@
                 </div>
             </div>
 
-            <!-- Gráfico 4: Histórico Comparativo Mensal -->
+            <!-- Gráfico 4: Histórico Comparativo por Ciclo -->
             <div class="bg-slate-900/80 border border-slate-800 p-5 rounded-2xl shadow-sm print-card">
                 <div class="flex items-center justify-between mb-4">
                     <div>
                         <h2 class="text-sm font-bold text-white flex items-center gap-2">
                             <i class="fa-solid fa-chart-column text-cyan-400"></i>
-                            <span>Comparativo Mês a Mês (Histórico 12 Meses)</span>
+                            <span>Comparativo por Ciclo de Fatura (Últimos 12 Ciclos)</span>
                         </h2>
-                        <p class="text-[11px] text-slate-400">Sazonalidade e evolução do consumo e custo ao longo do ano</p>
+                        <p class="text-[11px] text-slate-400">Consumo e valor faturado por mês de referência do ciclo (faturas fechadas + ciclo em aberto)</p>
                     </div>
                 </div>
                 <div class="h-64 sm:h-72 w-full">
@@ -290,7 +299,7 @@
 
     <!-- Scripts da Aplicação Analytics -->
     <script>
-        let periodoAtual = '30d';
+        let periodoAtual = 'ciclo_atual';
         let chartEvolucao = null;
         let chartPerfilHorario = null;
         let chartDiasSemana = null;
@@ -334,18 +343,10 @@
         aplicarTema(localStorage.getItem('blackburn_theme') || 'dark');
 
         document.addEventListener('DOMContentLoaded', () => {
-            const hoje = new Date();
-            const dia30Atras = new Date();
-            dia30Atras.setDate(hoje.getDate() - 30);
-            
-            document.getElementById('filtro-data-fim').value = hoje.toISOString().slice(0, 10);
-            document.getElementById('filtro-data-inicio').value = dia30Atras.toISOString().slice(0, 10);
-            
-            carregarAnalytics('30d');
+            carregarAnalytics('ciclo_atual');
         });
 
-        function mudarPeriodo(p) {
-            periodoAtual = p;
+        function destacarBotaoPeriodo(p) {
             document.querySelectorAll('.btn-periodo').forEach(btn => {
                 btn.className = "btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all";
             });
@@ -353,6 +354,11 @@
             if (ativo) {
                 ativo.className = "btn-periodo px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-500/50 bg-purple-600/20 text-purple-300 shadow-sm transition-all";
             }
+        }
+
+        function mudarPeriodo(p) {
+            periodoAtual = p;
+            destacarBotaoPeriodo(p);
             carregarAnalytics(p);
         }
 
@@ -364,21 +370,47 @@
                 return;
             }
             periodoAtual = 'custom';
-            document.querySelectorAll('.btn-periodo').forEach(btn => {
-                btn.className = "btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all";
-            });
+            destacarBotaoPeriodo(null);
             carregarAnalytics('custom', ini, fim);
         }
 
-        async function carregarAnalytics(periodo = '30d', dataIni = '', dataFim = '') {
+        function filtrarPorFatura(faturaId) {
+            if (!faturaId) {
+                mudarPeriodo('ciclo_atual');
+                return;
+            }
+            periodoAtual = 'fatura';
+            destacarBotaoPeriodo(null);
+            carregarAnalytics('fatura', '', '', faturaId);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function carregarAnalytics(periodo = 'ciclo_atual', dataIni = '', dataFim = '', faturaId = null) {
             try {
                 let url = `/api/analytics/dados?periodo=${periodo}`;
                 if (periodo === 'custom' && dataIni && dataFim) {
                     url += `&data_inicio=${dataIni}&data_fim=${dataFim}`;
+                } else if (periodo === 'fatura' && faturaId) {
+                    url += `&fatura_id=${faturaId}`;
                 }
                 const res = await fetch(url);
                 const data = await res.json();
                 dadosAtuais = data;
+
+                if (data.ciclo_info) {
+                    const badgePeriodo = document.getElementById('badge-periodo-ativo');
+                    if (badgePeriodo && data.ciclo_info.periodo_descricao) {
+                        badgePeriodo.innerText = data.ciclo_info.periodo_descricao;
+                    }
+                    const btnCiclo = document.getElementById('btn-p-ciclo_atual');
+                    if (btnCiclo && data.ciclo_info.mes_referencia) {
+                        btnCiclo.innerText = `Ciclo Atual (${data.ciclo_info.mes_referencia})`;
+                    }
+                    const inpIni = document.getElementById('filtro-data-inicio');
+                    const inpFim = document.getElementById('filtro-data-fim');
+                    if (inpIni && data.ciclo_info.filtro_inicio_iso) inpIni.value = data.ciclo_info.filtro_inicio_iso;
+                    if (inpFim && data.ciclo_info.filtro_fim_iso) inpFim.value = data.ciclo_info.filtro_fim_iso;
+                }
 
                 atualizarKPIs(data.kpis);
                 renderizarGraficoEvolucao(data.grafico_tempo);
@@ -666,9 +698,14 @@
                         <td class="p-3 text-right text-slate-300">R$ ${f.cosip.toFixed(2)}</td>
                         <td class="p-3 text-right font-black text-emerald-400 text-sm">R$ ${f.valor_total.toFixed(2)}</td>
                         <td class="p-3 text-center whitespace-nowrap no-print">
-                            <a href="${f.pdf_url}" target="_blank" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition-all shadow-sm">
-                                <i class="fa-solid fa-file-pdf"></i> PDF
-                            </a>
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button" onclick="filtrarPorFatura(${isAberto ? 'null' : f.id})" title="${isAberto ? 'Filtrar gráficos pelo ciclo atual' : 'Analisar este ciclo nos gráficos'}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 transition-all shadow-sm">
+                                    <i class="fa-solid fa-magnifying-glass-chart"></i>
+                                </button>
+                                <a href="${f.pdf_url}" target="_blank" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition-all shadow-sm">
+                                    <i class="fa-solid fa-file-pdf"></i> PDF
+                                </a>
+                            </div>
                         </td>
                     </tr>
                 `;

@@ -409,10 +409,10 @@
 
                     </a>
 
-                    <a href="#recuperar"
+                    <a href="#corrigir-fatura"
                         class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">
 
-                        <i class="fa-solid fa-clock-rotate-left text-rose-400 w-4"></i> Recuperar Consumo
+                        <i class="fa-solid fa-file-pen text-indigo-400 w-4"></i> Corrigir Fatura / Análise
 
                     </a>
 
@@ -527,15 +527,16 @@
 
                             <span class="text-xs font-bold text-amber-400 flex items-center gap-1.5 mb-1">
 
-                                <i class="fa-solid fa-wand-magic-sparkles"></i> Projeção Mensal de Fatura
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Projeção &amp; Dias Reais do Ciclo
 
                             </span>
 
                             <p class="text-xs text-slate-300 leading-relaxed">
 
-                                Uma estimativa matemática de quanto virá sua conta de luz no final do mês, baseada na
-
-                                média diária real dos dias decorridos até hoje.
+                                Estimativa de quanto virá sua conta no fechamento com base na média diária real. O
+                                sistema respeita os dias exatos do calendário entre abertura e fechamento (<strong>28 ou
+                                    29 dias</strong> em fevereiro, <strong>30</strong> ou <strong>31</strong> dias),
+                                definindo o <strong>Mês de Referência</strong> pelo mês predominante no período.
 
                             </p>
 
@@ -745,6 +746,24 @@
 
                         </li>
 
+                        <li class="flex items-start gap-3 bg-slate-950/40 border border-slate-800/80 p-3.5 rounded-xl">
+
+                            <span
+                                class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">4</span>
+
+                            <div>
+
+                                <strong class="text-white block text-sm">Fechamento Manual e Seguro no Fim do Ciclo:</strong>
+
+                                Quando a data prevista de fechamento chega, o painel exibe um <strong>banner de lembrete</strong>
+                                (sem fechar sozinho). Ao clicar em <strong>"Fechar Ciclo Atual"</strong>, um modal de
+                                confirmação exige revisão do período, leitura final, preview em R$ e marcação da caixa de
+                                confirmação antes de zerar o contador para o próximo ciclo.
+
+                            </div>
+
+                        </li>
+
                     </ol>
 
                 </section>
@@ -923,27 +942,27 @@
 
 
 
-                <!-- 6. Recuperar Consumo Acidental -->
+                <!-- 6. Corrigir Faturas Fechadas ou Marcar Em Análise -->
 
-                <section id="recuperar"
+                <section id="corrigir-fatura"
                     class="guide-card bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl">
 
                     <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-800">
 
                         <div
-                            class="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-400 flex items-center justify-center text-lg">
+                            class="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-lg">
 
-                            <i class="fa-solid fa-clock-rotate-left"></i>
+                            <i class="fa-solid fa-file-pen"></i>
 
                         </div>
 
                         <div>
 
-                            <h2 class="text-xl font-bold text-white">6. O Ciclo Zerou Acidentalmente? Como Recuperar
+                            <h2 class="text-xl font-bold text-white">6. Como Corrigir Faturas Fechadas ou Marcar &quot;Em Análise&quot;
 
                             </h2>
 
-                            <p class="text-xs text-slate-400">Restauração imediata da contagem com um único clique.</p>
+                            <p class="text-xs text-slate-400">Edição 100% isolada no histórico arquivado — sem afetar a leitura atual.</p>
 
                         </div>
 
@@ -952,35 +971,43 @@
 
 
                     <div
-                        class="bg-amber-950/20 border border-amber-800/40 p-4 rounded-2xl text-xs text-amber-200 space-y-2">
+                        class="bg-indigo-950/20 border border-indigo-800/40 p-4 rounded-2xl text-xs text-indigo-100 space-y-3">
 
-                        <strong class="font-bold text-sm text-amber-300 block flex items-center gap-2">
+                        <strong class="font-bold text-sm text-indigo-300 block flex items-center gap-2">
 
-                            <i class="fa-solid fa-life-ring"></i> Se o seu consumo do mês voltou para 0,00 kWh:
+                            <i class="fa-solid fa-shield-halved"></i> Proteção Total da Leitura em Tempo Real:
 
                         </strong>
 
-                        <p class="text-slate-300">
+                        <p class="text-slate-300 leading-relaxed">
 
-                            Não se preocupe: as medições anteriores continuam salvas no banco de dados SQLite. Para
-
-                            recuperar tudo:
+                            Se a concessionária mudar a data de fechamento, aplicar outra bandeira/tarifa ou se você precisar
+                            contestar o valor de uma fatura já fechada, use o botão <strong>&quot;Corrigir&quot;</strong> na tabela de
+                            faturas (no Dashboard ou em Analytics). A edição acontece <strong>exclusivamente no registro
+                                arquivado</strong> e nunca altera o ciclo atual em andamento nem os pulsos do ESP32.
 
                         </p>
 
-                        <ol class="list-decimal list-inside space-y-1 text-slate-200 font-medium">
+                        <ol class="list-decimal list-inside space-y-1.5 text-slate-200 font-medium">
 
-                            <li>Vá até a seção <strong>Tributos & Configurações</strong>.</li>
+                            <li>Clique em <strong>&quot;Corrigir&quot;</strong> na linha da fatura fechada desejada.</li>
 
-                            <li>No canto superior direito do card, clique no botão amarelo <strong>"Recuperar Consumo
+                            <li>Se ajustar <strong>Data Início</strong> ou <strong>Data Fechamento</strong>, clique no botão
+                                <strong>&quot;Buscar Leituras do Período&quot;</strong>: o sistema consulta o histórico salvo no
+                                banco dentro daquele intervalo e preenche automaticamente as leituras inicial e final correspondentes.</li>
 
-                                    Anterior"</strong>.</li>
+                            <li>Corrija tarifa, COSIP, PIS/COFINS, bandeira ou faixas de ICMS. Para contas contestadas, altere o
+                                status para <strong>&quot;Em Análise&quot;</strong> e anote o motivo em <strong>Observação</strong>.</li>
 
-                            <li>Confirme a mensagem. O sistema restaura o maior kWh registrado hoje antes do zeramento
-
-                                na hora!</li>
+                            <li>Ao salvar, a tabela, os gráficos comparativos e o <strong>PDF Oficial</strong> são atualizados imediatamente.</li>
 
                         </ol>
+
+                        <p class="text-[11px] text-amber-300/90 pt-1">
+
+                            <i class="fa-solid fa-microchip mr-1"></i> <strong>Troca ou falha do Micro SD no ESP32:</strong> caso precise recuperar pulsos no hardware após manutenção do cartão SD, use a tela de <strong>Auditoria &rarr; Recuperar para SD</strong>.
+
+                        </p>
 
                     </div>
 
@@ -1191,13 +1218,35 @@
 
                             <p class="text-xs text-slate-400 mt-3 leading-relaxed">
 
-                                No topo do painel principal, clique no botão <strong>"Fechar Ciclo Atual"</strong>. O
+                                No dia previsto para a leitura, um banner de lembrete aparece no topo do painel. Clique em
+                                <strong>&quot;Fechar Ciclo Atual&quot;</strong>, confira o Mês de Referência, as datas, a leitura
+                                final e o preview em R$ no modal de confirmação e marque a caixa de segurança. A fatura é
+                                arquivada para emissão em <strong>&quot;PDF&quot;</strong> (com Mês de Referência, Período Completo,
+                                Duração em Dias e eventual aviso de <em>Em Análise</em>). Se precisar ajustar algum dado depois,
+                                clique em <strong>&quot;Corrigir&quot;</strong> sem afetar a leitura atual.
 
-                                sistema arquiva a medição do mês permanentemente no histórico, permitindo que você
+                            </p>
 
-                                clique a qualquer momento em <strong>"Imprimir / PDF"</strong> para gerar o boleto
+                        </details>
 
-                                demonstrativo idêntico ao da concessionária.
+                        <details class="group bg-slate-950 border border-slate-800 rounded-2xl p-4 cursor-pointer">
+
+                            <summary class="font-semibold text-sm text-white flex justify-between items-center">
+
+                                <span>Por que a duração do ciclo varia (28, 29, 30 ou 31 dias)?</span>
+
+                                <i
+                                    class="fa-solid fa-chevron-down text-slate-500 group-open:rotate-180 transition-transform"></i>
+
+                            </summary>
+
+                            <p class="text-xs text-slate-400 mt-3 leading-relaxed">
+
+                                A concessionária nem sempre fecha exatamente em 30 dias corridos. O Blackburn-Pulse calcula
+                                os dias reais entre a data de abertura e o dia de fechamento previsto — ajustando
+                                automaticamente para <strong>28 dias</strong> em fevereiro comum, <strong>29 dias</strong> em
+                                ano bissexto, <strong>30</strong> ou <strong>31</strong> dias conforme o mês — garantindo que a
+                                projeção mensal e a média diária reflitam o período exato.
 
                             </p>
 

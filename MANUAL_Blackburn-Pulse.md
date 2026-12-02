@@ -6,23 +6,17 @@
 
 
 
-## 📑 Ándice
+## 📑 Índice
 
 1. [Visão Geral da Arquitetura](#1-visão-geral-da-arquitetura)
-
 2. [Hardware e Conexões Físicas](#2-hardware-e-conexões-físicas)
-
 3. [Comportamento do LED de Status (GPIO 23)](#3-comportamento-do-led-de-status-gpio-23)
-
 4. [Mecanismos de Resiliência e Tolerância a Falhas](#4-mecanismos-de-resiliência-e-tolerância-a-falhas)
-
 5. [Protocolo de Comunicação MQTT](#5-protocolo-de-comunicação-mqtt)
-
-6. [Estrutura do Banco de Dados SQLite](#6-estrutura-do-banco-de-dados-sqlite)
-
+6. [Estrutura do Banco de Dados SQLite](#6-estrutura-do-banco-de-dados-sqlite-banco_energiadb)
 7. [Manual de Operações — Usuário Final](#7-manual-de-operações--usuário-final)
-
 8. [Manual Técnico & Administração do Sistema](#8-manual-técnico--administração-do-sistema)
+9. [Arquitetura de Software (MVC em Camadas — Clean Code)](#9-arquitetura-de-software-mvc-em-camadas--clean-code)
 
 
 
@@ -220,129 +214,92 @@ flowchart TD
 
 ## 6. Estrutura do Banco de Dados SQLite (`banco_energia.db`)
 
-
+Todas as conexões são abertas via `get_db_connection()` (`app/core/database.py`) com `timeout=30.0`, `PRAGMA busy_timeout=30000` e `PRAGMA temp_store=MEMORY`. Na inicialização (`init_db()`), o banco ativa o modo **WAL** (`PRAGMA journal_mode=WAL;` e `PRAGMA synchronous=NORMAL;`), permitindo que consultas pesadas do Analytics e Dashboard ocorram em paralelo às gravações contínuas do MQTT sem erro `database is locked`.
 
 ### Tabela: `historico_consumo`
 
-Registra a série temporal do odômetro físico.
+Registra a série temporal do odômetro físico (indexada por `idx_historico_timestamp`).
 
 * `id INTEGER PRIMARY KEY AUTOINCREMENT`
-
 * `timestamp TEXT`: Data e hora da leitura (`YYYY-MM-DD HH:MM:SS`)
-
 * `kwh REAL`: Valor absoluto acumulado do relógio no instante
-
-
 
 ### Tabela: `configuracoes`
 
 Guarda parâmetros numéricos e o ponto de partida do ciclo.
 
-* `leitura_inicial`: Leitura física inicial do relógio no ciclo (ex: `1958.50`)
-
-* `pulsos_iniciais_ciclo`: Pulsos do ESP32 correspondentes ao ponto zero do ciclo
-
+* `leitura_inicial`: Leitura física inicial do relógio no ciclo atual (ex: `1958.50`)
+* `pulsos_iniciais_ciclo`: Pulsos do ESP32 correspondentes ao ponto zero do ciclo atual
 * `ultimo_pulsos_esp`: Última leitura bruta de pulsos recebida do ESP32
-
 * `dia_fechamento`: Dia previsto de fechamento do ciclo (ex: `5`)
-
-* `tarifa`: Tarifa base homologada pela Aneel sem tributos (ex: `0.63`)
-
-* `icms`, `pis`, `cofins`: Alíquotas percentuais vigentes
-
-* `cosip`: Contribuição fixa de iluminação pública municipal (R$)
-
-
+* `tarifa`: Tarifa base homologada pela Aneel sem tributos (ex: `0.79`)
+* `icms`, `pis`, `cofins`, `cosip`: Alíquotas percentuais vigentes e contribuição de iluminação pública (R$)
+* `icms_faixa1_limite`, `icms_faixa1_aliquota`, `icms_faixa2_limite`, `icms_faixa2_aliquota`, `icms_faixa3_aliquota`: Faixas progressivas de ICMS (SP)
+* `tarifa_bandeira_*`: Valores adicionais por bandeira (`verde`, `amarela`, `vermelha1`, `vermelha2`, `escassez`)
 
 ### Tabela: `configuracoes_texto`
 
 Guarda textos de configuração do sistema.
 
-* `data_inicio_ciclo`: Data de início real da fatura (`YYYY-MM-DD`)
-
+* `data_inicio_ciclo`: Data de início real da fatura aberta (`YYYY-MM-DD`)
+* `bandeira_tipo`: Bandeira tarifária vigente no ciclo aberto
 * `wifi_ssid`: Nome da rede Wi-Fi configurada
-
 * `mqtt_server`: Endereço IP do Broker MQTT
-
-
 
 ### Tabela: `faturas_historico`
 
-Armazena as faturas fechadas para auditoria permanente e reimpressão em PDF.
+Armazena as faturas fechadas para auditoria permanente, edição histórica isolada e reimpressão em PDF.
 
-* `mes_referencia`: Mês/Ano da competência (ex: `10/2026`)
-
-* `data_inicio`, `data_fim`: Intervalo real faturado.
-
+* `mes_referencia TEXT UNIQUE`: Mês/Ano de competência (ex: `11/2026`)
+* `data_inicio`, `data_fim`: Intervalo real faturado (`DD/MM/YYYY`)
 * `leitura_inicial`, `leitura_final`: Faixa de medição
-
 * `consumo_kwh`, `valor_total`: Totais faturados
+* `detalhes_json`: Memória de cálculo detalhada (base tributária, impostos, bandeira, `tarifas_snapshot`, `data_inicio_ciclo_iso`, `data_fim_iso`, `status_fatura` (`"fechada"` ou `"analise"`) e `observacao`)
 
-* `detalhes_json`: Memória de cálculo detalhada com base tributária e impostos
+### Tabela: `auditoria_logs`
 
-
+Registra eventos gerenciais, fechamentos, correções de faturas e ocorrências de hardware/SD (indexada por `idx_auditoria_timestamp`).
 
 ---
 
-
-
 ## 7. Manual de Operações — Usuário Final
-
-
 
 ### 7.1 Como acessar o Painel
 
-No computador ou celular conectado Á  rede da casa, abra o navegador e digite:
+No computador ou celular conectado à rede da casa, abra o navegador e digite:
 
 ```text
-
 http://URL_IP_ADDRESS:8000
-
 ```
-
-
 
 ### 7.2 Entendendo o Dashboard
 
 * **Card 1 (Leitura Inicial):** Mostra a medição do início do ciclo e a data em que começou a fatura da concessionária.
-
 * **Card 2 (Leitura Atual):** O odômetro virtual sincronizado ao vivo com o visor do relógio físico.
-
 * **Consumo do Ciclo:** Quantos kWh foram consumidos desde o início da fatura.
+* **Custo Estimado do Mês:** Valor em R$ considerando impostos completos ("por dentro"), bandeira tarifária e COSIP.
+* **Projeção Mensal & Duração Real do Ciclo:** Estimativa de quanto virá a conta no fechamento com base na média diária real. A duração do ciclo respeita os dias exatos entre a abertura e o fechamento previsto — variando automaticamente para **28 dias** em fevereiro comum, **29 dias** em ano bissexto, **30** ou **31 dias** conforme o calendário. O **Mês de Referência** (`MM/AAAA`) é definido pelo mês com maior quantidade de dias efetivos no período.
 
-* **Custo Estimado do Mês:** Valor em R$ considerando impostos completos ("por dentro") e COSIP.
+### 7.3 Como Fechar o Ciclo e Configurar uma Nova Fatura
 
-* **Projeção Mensal:** Estimativa matemática de quanto virá a conta no dia do corte com base na média diária atual.
+O fechamento do ciclo é **manual e assistido**, garantindo que você confira a leitura oficial antes de zerar o contador do novo mês:
 
+1. Ao atingir a data prevista de fechamento, o painel exibe o aviso **"Data Prevista de Fechamento do Ciclo Atingida"** com o botão **"Conferir e Fechar Ciclo"**. Você também pode usar **"Fechar Ciclo Atual"** no topo a qualquer momento.
+2. O modal **"Confirmar Fechamento do Ciclo"** mostra mês de referência, data de início/fechamento, leitura inicial/final, consumo em kWh e valor estimado com impostos. Marque a caixa de confirmação para habilitar o fechamento — evitando cliques acidentais.
+3. Ao confirmar, a fatura é arquivada em `faturas_historico` e a nova contagem parte de `0,00 kWh` a partir da leitura final encerrada.
+4. Para ajustes futuros de tarifa, bandeira ou faixas de ICMS do ciclo em aberto, utilize a seção **"Tributos & Configurações de Faturamento"** e clique em **Salvar Alterações** (isso não zera o consumo atual).
 
+### 7.4 Como Corrigir uma Fatura Fechada ou Marcar "Em Análise" (Modo Isolado)
 
-### 7.3 Como Configurar uma Nova Fatura (Conta de Luz Chegou)
+Se uma fatura já fechada precisar de revisão (mudança de data de fechamento pela concessionária, diferença de leitura, atualização retroativa de tarifa/bandeira ou contestação de valor):
 
-1. Desça até a seção **"Tributos & Configurações de Faturamento"**.
-
-2. No campo **Leitura Inicial Física (kWh)**, confira se o valor bate com o número impresso na conta anterior.
-
-3. No campo **Data de Início da Fatura**, selecione no calendário a data em que o ciclo começou.
-
-4. Ajuste as alíquotas de ICMS/PIS/COFINS e Tarifa caso tenham mudado.
-
-5. Clique em **Salvar Alterações**.
+1. Na tabela de faturas fechadas (no **Painel Principal** ou em **Analytics**), clique no botão **"Corrigir"** da fatura desejada.
+2. O modal de correção opera de forma **100% isolada** sobre a fatura selecionada no arquivo histórico (`faturas_historico`): **não altera** o ciclo em aberto hoje, a leitura inicial ao vivo nem os pulsos acumulados no ESP32. *(Por segurança contra alterações acidentais no agora, ações antigas como "Reabrir" e "Recuperar Consumo Anterior" foram removidas.)*
+3. Caso altere **Data Início** ou **Data Fechamento**, clique em **"Buscar Leituras do Período"** para consultar automaticamente no banco SQLite os registros mais próximos do novo intervalo e preencher as leituras inicial e final sem precisar buscá-las manualmente.
+4. Ajuste tarifa, COSIP, PIS, COFINS, bandeira ou faixas de ICMS. Se a conta estiver contestada, mude o status para **"Em Análise"** e registre o motivo em **Observação** — a marcação aparecerá na tabela, no Analytics e no **PDF Oficial** (junto ao Mês de Referência e Período do Ciclo).
 
 > [!NOTE]
-
-> Mudar a data ou impostos **não zera** o seu consumo de hoje.
-
-
-
-### 7.4 O que fazer se o Ciclo Zerar Acidentalmente
-
-Se por qualquer motivo o consumo voltar para $0,00\text{ kWh}$:
-
-1. Vá até o card **Tributos & Configurações**.
-
-2. Clique no botão amarelo **"Recuperar Consumo Anterior"**.
-
-3. O sistema busca automaticamente o maior valor registrado antes do zeramento e restabelece a contagem exata no mesmo segundo.
+> Em caso de falha física ou troca do cartão Micro SD do ESP32, a sincronização e restauração de pulsos continuam disponíveis na tela de **Auditoria** (**"Sincronizar SD"** e **"Recuperar para SD"**).
 
 
 
@@ -522,12 +479,12 @@ Energia/
 ├── banco_energia.db                 ← Banco SQLite (mantido na raiz — referência relativa do SQLite)
 ├── sincronizador_backup.py          ← Script auxiliar (mantido na raiz)
 ├── static/                          ← Arquivos estáticos e PWA (sw.js, manifest.json, theme.css — intocáveis)
-├── templates/                       ← Templates HTML Jinja2 (index, analytics, auditoria, manual — intocáveis)
+├── templates/                       ← Templates HTML Jinja2 (index, analytics, auditoria, manual)
 └── app/                             ← Núcleo MVC
     ├── __init__.py
     ├── core/
     │   ├── __init__.py
-    │   └── database.py              ← BASE_DIR, DB_PATH, init_db() (cria tabelas e defaults)
+    │   └── database.py              ← BASE_DIR, DB_PATH, get_db_connection() (WAL + busy_timeout=30s) e init_db()
     ├── models/
     │   └── __init__.py              ← BANDEIRAS_TABELA (5 bandeiras ANEEL)
     ├── schemas/
@@ -535,16 +492,16 @@ Energia/
     ├── services/                    ← Regras de negócio e integrações
     │   ├── __init__.py
     │   ├── auditoria_service.py     ← registrar_auditoria()
-    │   ├── energia_service.py       ← calcular_custo() + processar_leitura()
+    │   ├── energia_service.py       ← Calendário real de ciclos (28/29/30/31d), calcular_custo() e processar_leitura()
     │   ├── analytics_service.py     ← Placeholder (analytics via rota direta)
     │   └── mqtt_service.py          ← esp_telemetria, on_message(), mqtt_client (loop_start automático)
     └── routes/                      ← Camada Controller (APIRouter)
         ├── __init__.py
-        ├── pages.py                 ← 6 rotas que renderizam os HTMLs (/, /analytics, /auditoria, /manual, /manifest.json, /sw.js)
+        ├── pages.py                 ← 7 rotas que renderizam HTML/PWA (/, /analytics, /auditoria, /manual, /manifest.json, /sw.js, /favicon.ico)
         └── api/
             ├── __init__.py
-            ├── energia.py           ← 14 rotas de energia, bandeiras, ICMS, faturas, PDF, config, MQTT
-            ├── analytics.py         ← GET /api/analytics/dados (curvas temporais, perfil 24h, dias semana, comparativo)
+            ├── energia.py           ← 15 rotas: dados, bandeiras, ICMS, fechamento seguro, edição isolada de faturas, leituras-periodo, PDF e config
+            ├── analytics.py         ← GET /api/analytics/dados (ciclo_atual, ciclo_anterior, fatura_id, perfil 24h, comparativo de ciclos)
             └── auditoria.py         ← GET /api/auditoria + POST/GET /api/backup-sd/* (sincronizar, status, restaurar-esp32)
 ```
 
@@ -553,10 +510,10 @@ Energia/
 | Camada | Módulo(s) | Responsabilidade |
 |---|---|---|
 | **Entry Point** | `main.py` | Instancia `FastAPI`, registra middlewares, monta `/static`, inclui os 4 routers |
-| **Core** | `app/core/database.py` | `BASE_DIR` (raiz do projeto), `DB_PATH` (caminho absoluto do SQLite), `init_db()` |
+| **Core** | `app/core/database.py` | `BASE_DIR`, `DB_PATH`, `get_db_connection()` (SQLite WAL + `busy_timeout`), `init_db()` e índices |
 | **Models** | `app/models/__init__.py` | Dicionário estático das 5 bandeiras ANEEL com taxas e nomes |
-| **Services** | `app/services/` | Cálculos de custo, processamento de leitura MQTT, auditoria, telemetria |
-| **Controller** | `app/routes/` | Recebe requisições HTTP, chama services/queries, retorna resposta JSON ou HTML |
+| **Services** | `app/services/` | Duração real de ciclo (incl. fevereiro 28/29d), referência predominante, cálculo "por dentro", MQTT e auditoria |
+| **Controller** | `app/routes/` | Recebe requisições HTTP, chama services/queries, retorna JSON, PDF ou HTML |
 
 ### 9.3 Como Adicionar uma Nova Rota
 

@@ -18,7 +18,14 @@ from fastapi.responses import HTMLResponse, FileResponse
 
 from app.core.database import DB_PATH, BASE_DIR
 from app.models import BANDEIRAS_TABELA
-from app.services.energia_service import calcular_custo
+from app.services.energia_service import (
+    calcular_custo,
+    obter_data_inicio_ciclo,
+    obter_janela_ciclo_atual,
+    calcular_mes_referencia_ciclo,
+    calcular_mes_referencia_ciclo_aberto,
+    construir_comparativo_ciclos,
+)
 from app.services.auditoria_service import registrar_auditoria
 from app.services.mqtt_service import esp_telemetria, mqtt_client
 
@@ -98,45 +105,29 @@ def get_dados():
 
     config["tarifa_bandeira"] = None  # será resolvido dentro de calcular_custo pela tabela
 
-    # Data de início do ciclo atual: prioriza a data salva pelo usuário
-
-    data_inicio_ciclo = None
-
-    data_salva_txt = cfg_txt.get("data_inicio_ciclo")
-
-    if data_salva_txt:
-
-        try:
-
-            data_inicio_ciclo = datetime.strptime(data_salva_txt, "%Y-%m-%d")
-
-        except Exception:
-
-            data_inicio_ciclo = None
+    # Data de início e duração real do ciclo atual (considerando fev 28/29 dias, 30 ou 31)
 
     hoje = datetime.now()
 
-    if not data_inicio_ciclo:
+    dia_fechamento = int(float(config.get("dia_fechamento", 5)))
 
-        dia_fechamento = int(config.get("dia_fechamento", 5))
+    data_inicio_ciclo = obter_data_inicio_ciclo(config, cfg_txt, hoje)
 
-        if hoje.day >= dia_fechamento:
+    dt_fechamento_prevista, dias_ciclo_previsto = obter_janela_ciclo_atual(data_inicio_ciclo, dia_fechamento)
 
-            data_inicio_ciclo = hoje.replace(day=dia_fechamento, hour=0, minute=0, second=0)
-
-        else:
-
-            mes_anterior = (hoje.replace(day=1) - timedelta(days=1))
-
-            data_inicio_ciclo = mes_anterior.replace(day=min(dia_fechamento, mes_anterior.day), hour=0, minute=0, second=0)
+    mes_referencia_ciclo = calcular_mes_referencia_ciclo_aberto(data_inicio_ciclo, dia_fechamento, hoje)
 
     
 
-    dias_decorridos = max(1, (hoje - data_inicio_ciclo).days + 1)
+    dias_decorridos = max(1, (hoje.date() - data_inicio_ciclo.date()).days + 1)
 
-    media_diaria = consumo_ciclo / dias_decorridos
+    dias_decorridos_exatos = max(1.0, (hoje - data_inicio_ciclo).total_seconds() / 86400.0)
 
-    projecao_mensal_kwh = media_diaria * 30.0
+    dias_projecao = max(dias_decorridos_exatos, float(dias_ciclo_previsto))
+
+    media_diaria = consumo_ciclo / dias_decorridos_exatos
+
+    projecao_mensal_kwh = media_diaria * dias_projecao
 
     projecao_custo = calcular_custo(projecao_mensal_kwh, config)["total"]
 
@@ -264,6 +255,12 @@ def get_dados():
         "data_inicio_ciclo": data_inicio_ciclo.strftime("%d/%m/%Y"),
 
         "data_inicio_ciclo_iso": data_inicio_ciclo.strftime("%Y-%m-%d"),
+
+        "mes_referencia_ciclo": mes_referencia_ciclo,
+
+        "dias_ciclo_previsto": dias_ciclo_previsto,
+
+        "data_fechamento_prevista": dt_fechamento_prevista.strftime("%d/%m/%Y"),
 
         "dias_decorridos": dias_decorridos,
 
@@ -667,6 +664,18 @@ def get_historico(
 
     config = dict(cursor.fetchall())
 
+    cursor.execute("SELECT chave, valor FROM configuracoes_texto")
+
+    cfg_txt = dict(cursor.fetchall()) if cursor else {}
+
+    bandeira_tipo = cfg_txt.get("bandeira_tipo", "verde").strip().lower()
+
+    if bandeira_tipo not in BANDEIRAS_TABELA:
+
+        bandeira_tipo = "verde"
+
+    config["bandeira_tipo"] = bandeira_tipo
+
     tarifa = config.get("tarifa", 0.63)
 
     fator_impostos = 1.0 - ((config.get("icms", 18.0) + config.get("pis", 0.9) + config.get("cofins", 4.2)) / 100.0)
@@ -692,6 +701,38 @@ def get_historico(
             ORDER BY date(timestamp) ASC
 
         """, (data_inicio, data_fim))
+
+        rows = cursor.fetchall()
+
+        for r in rows:
+
+            labels.append(datetime.strptime(r[0], "%Y-%m-%d").strftime("%d/%m"))
+
+            c = round(r[1] or 0.0, 3)
+
+            valores_kwh.append(c)
+
+            custo = (c * tarifa / fator_impostos) if fator_impostos > 0 else (c * tarifa)
+
+            valores_rs.append(round(custo, 2))
+
+    elif tipo == "ciclo":
+
+        dt_ini_ciclo = obter_data_inicio_ciclo(config, cfg_txt)
+
+        cursor.execute("""
+
+            SELECT date(timestamp) as dia, (MAX(kwh) - MIN(kwh)) as consumo
+
+            FROM historico_consumo
+
+            WHERE date(timestamp) >= date(?)
+
+            GROUP BY date(timestamp)
+
+            ORDER BY date(timestamp) ASC
+
+        """, (dt_ini_ciclo.strftime("%Y-%m-%d"),))
 
         rows = cursor.fetchall()
 
@@ -809,37 +850,13 @@ def get_historico(
 
     elif tipo == "anual":
 
-        cursor.execute("""
+        comp_ciclos = construir_comparativo_ciclos(cursor, config, cfg_txt, limite_ciclos=12)
 
-            SELECT strftime('%Y-%m', timestamp) as mes, (MAX(kwh) - MIN(kwh)) as consumo
+        labels = comp_ciclos["labels"]
 
-            FROM historico_consumo
+        valores_kwh = comp_ciclos["kwh"]
 
-            WHERE timestamp >= date('now', 'localtime', '-11 months', 'start of month')
-
-            GROUP BY strftime('%Y-%m', timestamp)
-
-            ORDER BY mes ASC
-
-        """)
-
-        rows = cursor.fetchall()
-
-        meses_map = {'01':'Jan', '02':'Fev', '03':'Mar', '04':'Abr', '05':'Mai', '06':'Jun', '07':'Jul', '08':'Ago', '09':'Set', '10':'Out', '11':'Nov', '12':'Dez'}
-
-        for r in rows:
-
-            ano, m = r[0].split('-')
-
-            labels.append(f"{meses_map.get(m, m)}/{ano[2:]}")
-
-            c = round(r[1] or 0.0, 3)
-
-            valores_kwh.append(c)
-
-            custo = (c * tarifa / fator_impostos) if fator_impostos > 0 else (c * tarifa)
-
-            valores_rs.append(round(custo, 2))
+        valores_rs = comp_ciclos["custos"]
 
     conn.close()
 
@@ -911,7 +928,7 @@ def get_faturas():
 
 @router.post("/api/faturas/fechar")
 
-def fechar_fatura():
+def fechar_fatura(mes_referencia: Optional[str] = Form(None)):
 
     conn = sqlite3.connect(DB_PATH)
 
@@ -921,13 +938,13 @@ def fechar_fatura():
 
     config = dict(cursor.fetchall())
 
+    cursor.execute("SELECT chave, valor FROM configuracoes_texto")
+
+    cfg_txt = dict(cursor.fetchall()) if cursor else {}
+
     # Adiciona bandeira à config para o cálculo correto
 
-    cursor.execute("SELECT valor FROM configuracoes_texto WHERE chave='bandeira_tipo'")
-
-    row_bnd = cursor.fetchone()
-
-    config["bandeira_tipo"] = row_bnd[0] if row_bnd else "verde"
+    config["bandeira_tipo"] = cfg_txt.get("bandeira_tipo", "verde")
 
     config["tarifa_bandeira"] = None
 
@@ -947,37 +964,34 @@ def fechar_fatura():
 
     agora = datetime.now()
 
-    mes_ref = agora.strftime("%m/%Y")
+    data_ini_dt = obter_data_inicio_ciclo(config, cfg_txt, agora)
+
+    data_inicio = data_ini_dt.strftime("%d/%m/%Y")
 
     data_fim = agora.strftime("%d/%m/%Y %H:%M")
 
-    
-
-    cursor.execute("SELECT valor FROM configuracoes_texto WHERE chave='data_inicio_ciclo'")
-    row_dt_ini = cursor.fetchone()
-    data_inicio_custom = None
-    if row_dt_ini and row_dt_ini[0]:
-        try:
-            data_inicio_custom = datetime.strptime(row_dt_ini[0].strip(), "%Y-%m-%d")
-        except Exception:
-            pass
-
-    if data_inicio_custom:
-        data_inicio = data_inicio_custom.strftime("%d/%m/%Y")
+    if isinstance(mes_referencia, str) and mes_referencia.strip():
+        mes_ref = mes_referencia.strip()
+        cursor.execute("""
+            INSERT OR REPLACE INTO faturas_historico 
+            (mes_referencia, data_inicio, data_fim, leitura_inicial, leitura_final, consumo_kwh, valor_total, detalhes_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (mes_ref, data_inicio, data_fim, leitura_inicial, kwh_atual, consumo, custos["total"], json.dumps(custos)))
     else:
-        dia_fechamento = int(config.get("dia_fechamento", 5))
-        if agora.day >= dia_fechamento:
-            data_ini_dt = agora.replace(day=dia_fechamento, hour=0, minute=0, second=0)
-        else:
-            mes_ant = agora.replace(day=1) - timedelta(days=1)
-            data_ini_dt = mes_ant.replace(day=min(dia_fechamento, mes_ant.day), hour=0, minute=0, second=0)
-        data_inicio = data_ini_dt.strftime("%d/%m/%Y")
-
-    cursor.execute("""
-        INSERT OR REPLACE INTO faturas_historico 
-        (mes_referencia, data_inicio, data_fim, leitura_inicial, leitura_final, consumo_kwh, valor_total, detalhes_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, (mes_ref, data_inicio, data_fim, leitura_inicial, kwh_atual, consumo, custos["total"], json.dumps(custos)))
+        mes_ref_base = calcular_mes_referencia_ciclo(data_ini_dt, agora)
+        mes_ref = mes_ref_base
+        sufixo = 2
+        while True:
+            cursor.execute("SELECT 1 FROM faturas_historico WHERE mes_referencia = ?", (mes_ref,))
+            if not cursor.fetchone():
+                break
+            mes_ref = f"{mes_ref_base} ({sufixo})"
+            sufixo += 1
+        cursor.execute("""
+            INSERT INTO faturas_historico 
+            (mes_referencia, data_inicio, data_fim, leitura_inicial, leitura_final, consumo_kwh, valor_total, detalhes_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (mes_ref, data_inicio, data_fim, leitura_inicial, kwh_atual, consumo, custos["total"], json.dumps(custos)))
 
     # Pega os pulsos atuais do ESP e define como nova base do ciclo
     cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
@@ -1056,15 +1070,18 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
     config = dict(cursor.fetchall())
 
-    # Adiciona bandeira para cálculo correto
+    # Adiciona configurações de texto e bandeira para cálculo correto
 
-    cursor.execute("SELECT valor FROM configuracoes_texto WHERE chave='bandeira_tipo'")
+    cursor.execute("SELECT chave, valor FROM configuracoes_texto")
 
-    row_bnd = cursor.fetchone()
+    cfg_txt = dict(cursor.fetchall()) if cursor else {}
 
-    config["bandeira_tipo"] = row_bnd[0] if row_bnd else "verde"
+    config["bandeira_tipo"] = cfg_txt.get("bandeira_tipo", "verde")
 
     config["tarifa_bandeira"] = None
+
+    agora_dt = datetime.now()
+    emissao_txt = agora_dt.strftime("%d/%m/%Y %H:%M:%S")
 
     if fatura_id:
 
@@ -1084,7 +1101,9 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
         titulo_fatura = f"FATURA DE ENERGIA - REF. {mes_ref}"
 
-        periodo_str = f"Período: {dt_ini} a {dt_fim}"
+        mes_ref_badge = f"{mes_ref} (Fechada)"
+
+        periodo_ciclo_txt = f"{dt_ini} a {dt_fim}"
 
     else:
 
@@ -1100,11 +1119,16 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
         custos = calcular_custo(consumo, config)
 
-        agora = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+        dia_fechamento = int(float(config.get("dia_fechamento", 5)))
+        dt_ini_ciclo = obter_data_inicio_ciclo(config, cfg_txt, agora_dt)
+        dt_fech_prev, dias_ciclo_prev = obter_janela_ciclo_atual(dt_ini_ciclo, dia_fechamento)
+        mes_ref_calc = calcular_mes_referencia_ciclo_aberto(dt_ini_ciclo, dia_fechamento, agora_dt)
 
-        titulo_fatura = "DEMONSTRATIVO DE FATURA ATUAL (EM ABERTO)"
+        titulo_fatura = f"DEMONSTRATIVO DE FATURA ATUAL - REF. {mes_ref_calc} (EM ABERTO)"
 
-        periodo_str = f"Emissão em Tempo Real: {agora}"
+        mes_ref_badge = f"{mes_ref_calc} (Em Aberto)"
+
+        periodo_ciclo_txt = f"{dt_ini_ciclo.strftime('%d/%m/%Y')} até {agora_dt.strftime('%d/%m/%Y')} (Prev. fechamento: {dt_fech_prev.strftime('%d/%m/%Y')} • ciclo {dias_ciclo_prev}d)"
 
     conn.close()
 
@@ -1135,9 +1159,9 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
       .subtitle {{ color: #64748b; font-size: 13px; margin: 4px 0 0 0; }}
 
-      .kpi-grid {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 25px; }}
+      .kpi-grid {{ display: table; width: 100%; table-layout: fixed; background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 25px; box-sizing: border-box; }}
 
-      .kpi-item {{ font-size: 12px; color: #64748b; }}
+      .kpi-item {{ display: table-cell; width: 33.33%; font-size: 12px; color: #64748b; vertical-align: top; padding-right: 10px; }}
 
       .kpi-val {{ font-size: 18px; font-weight: 700; color: #0f172a; margin-top: 4px; }}
 
@@ -1163,7 +1187,8 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
           <div class='subtitle'>{titulo_fatura}</div>
 
-          <p style='font-size:12px;color:#64748b;margin:6px 0 0 0;'><b>{periodo_str}</b> | <b>Unidade Consumidora:</b> #48291 | <b>Bandeira:</b> {band_nome}</p>
+          <p style='font-size:12px;color:#334155;margin:8px 0 0 0;'><b>Mês de Referência:</b> {mes_ref_badge} | <b>Período do Ciclo:</b> {periodo_ciclo_txt}</p>
+          <p style='font-size:11px;color:#64748b;margin:4px 0 0 0;'><b>Emissão:</b> {emissao_txt} | <b>Unidade Consumidora:</b> #48291 | <b>Bandeira:</b> {band_nome}</p>
 
         </div>
 

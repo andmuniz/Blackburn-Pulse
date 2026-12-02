@@ -16,7 +16,7 @@ from typing import Optional
 from fastapi import APIRouter, Form, Query
 from fastapi.responses import HTMLResponse, FileResponse
 
-from app.core.database import DB_PATH, BASE_DIR
+from app.core.database import BASE_DIR, get_db_connection
 from app.models import BANDEIRAS_TABELA
 from app.services.energia_service import (
     calcular_custo,
@@ -25,6 +25,7 @@ from app.services.energia_service import (
     calcular_mes_referencia_ciclo,
     calcular_mes_referencia_ciclo_aberto,
     construir_comparativo_ciclos,
+    parse_data_br,
 )
 from app.services.auditoria_service import registrar_auditoria
 from app.services.mqtt_service import esp_telemetria, mqtt_client
@@ -38,7 +39,7 @@ router = APIRouter()
 
 def get_dados():
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -262,6 +263,10 @@ def get_dados():
 
         "data_fechamento_prevista": dt_fechamento_prevista.strftime("%d/%m/%Y"),
 
+        "data_fechamento_prevista_iso": dt_fechamento_prevista.strftime("%Y-%m-%d"),
+
+        "fechamento_pendente": bool(hoje.date() >= dt_fechamento_prevista.date()),
+
         "dias_decorridos": dias_decorridos,
 
         "pico_demanda": round(pico_demanda, 2),
@@ -314,7 +319,7 @@ def api_selecionar_bandeira(tipo: str = Form(...)):
     tipo_limpo = tipo.strip().lower()
     if tipo_limpo not in BANDEIRAS_TABELA:
         tipo_limpo = "verde"
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('bandeira_tipo', ?)", (tipo_limpo,))
     conn.commit()
@@ -330,7 +335,7 @@ def api_editar_tarifa_bandeira(tipo: str = Form(...), valor: float = Form(...)):
     if tipo_limpo not in BANDEIRAS_TABELA:
         return {"status": "erro", "mensagem": "Bandeira inválida"}
     chave = f"tarifa_bandeira_{tipo_limpo}"
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES (?, ?)", (chave, float(valor)))
     conn.commit()
@@ -349,7 +354,7 @@ def api_editar_icms(
     faixa2_aliquota: float = Form(12.0),
     faixa3_aliquota: float = Form(18.0)
 ):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('icms_faixa1_limite', ?)", (float(faixa1_limite),))
     cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('icms_faixa1_aliquota', ?)", (float(faixa1_aliquota),))
@@ -394,7 +399,7 @@ def save_config(
 
 ):
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -466,7 +471,7 @@ def restaurar_ciclo():
 
     """Recupera o consumo do ciclo anterior caso tenha sido zerado acidentalmente."""
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -565,7 +570,7 @@ def save_esp32_config(
 
     # Salva no banco de dados local para persistência e preenchimento da tela
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -614,7 +619,7 @@ def sincronizar_zerar_ciclo():
 
     """Zera o consumo do ciclo atual a partir do instante atual, mantendo a leitura inicial."""
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -656,7 +661,7 @@ def get_historico(
 
 ):
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -694,13 +699,13 @@ def get_historico(
 
             FROM historico_consumo
 
-            WHERE date(timestamp) >= date(?) AND date(timestamp) <= date(?)
+            WHERE timestamp >= ? AND timestamp <= ?
 
             GROUP BY date(timestamp)
 
-            ORDER BY date(timestamp) ASC
+            ORDER BY dia ASC
 
-        """, (data_inicio, data_fim))
+        """, (f"{data_inicio} 00:00:00", f"{data_fim} 23:59:59"))
 
         rows = cursor.fetchall()
 
@@ -726,13 +731,13 @@ def get_historico(
 
             FROM historico_consumo
 
-            WHERE date(timestamp) >= date(?)
+            WHERE timestamp >= ?
 
             GROUP BY date(timestamp)
 
-            ORDER BY date(timestamp) ASC
+            ORDER BY dia ASC
 
-        """, (dt_ini_ciclo.strftime("%Y-%m-%d"),))
+        """, (f"{dt_ini_ciclo.strftime('%Y-%m-%d')} 00:00:00",))
 
         rows = cursor.fetchall()
 
@@ -879,7 +884,7 @@ def get_historico(
 
 def get_faturas():
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -899,7 +904,11 @@ def get_faturas():
 
     faturas = []
 
-    for r in rows:
+    for idx, r in enumerate(rows):
+
+        det = json.loads(r[8]) if r[8] else {}
+        dt_ini_p = parse_data_br(r[2])
+        dt_fim_p = parse_data_br(r[3])
 
         faturas.append({
 
@@ -911,74 +920,156 @@ def get_faturas():
 
             "data_fim": r[3],
 
-            "leitura_inicial": r[4],
+            "data_inicio_iso": det.get("data_inicio_ciclo_iso") or (dt_ini_p.strftime("%Y-%m-%d") if dt_ini_p else ""),
 
-            "leitura_final": r[5],
+            "data_fim_iso": det.get("data_fim_iso") or (dt_fim_p.strftime("%Y-%m-%d") if dt_fim_p else ""),
 
-            "consumo_kwh": r[6],
+            "leitura_inicial": float(r[4] or 0.0),
 
-            "valor_total": r[7],
+            "leitura_final": float(r[5] or 0.0),
 
-            "detalhes": json.loads(r[8]) if r[8] else {}
+            "consumo_kwh": float(r[6] or 0.0),
+
+            "valor_total": float(r[7] or 0.0),
+
+            "status_fatura": det.get("status_fatura", "fechada"),
+
+            "observacao": det.get("observacao", ""),
+
+            "is_mais_recente": (idx == 0),
+
+            "detalhes": det
 
         })
 
     return faturas
 
 
+@router.get("/api/faturas/leituras-periodo")
+def obter_leituras_periodo(data_inicio: str = Query(...), data_fim: str = Query(...)):
+    """Consulta leituras mínima e máxima no histórico para auxiliar correção de ciclo/datas."""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT MIN(kwh), MAX(kwh), COUNT(*)
+            FROM historico_consumo
+            WHERE timestamp >= ? AND timestamp <= ?
+            """,
+            (f"{data_inicio.strip()[:10]} 00:00:00", f"{data_fim.strip()[:10]} 23:59:59"),
+        )
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    if row and row[2] and row[2] > 0 and row[0] is not None and row[1] is not None:
+        l_ini = round(float(row[0]), 2)
+        l_fim = round(float(row[1]), 2)
+        return {
+            "encontrado": True,
+            "registros": int(row[2]),
+            "leitura_inicial": l_ini,
+            "leitura_final": l_fim,
+            "consumo_kwh": round(max(0.0, l_fim - l_ini), 2),
+        }
+    return {"encontrado": False, "registros": 0}
+
+
 @router.post("/api/faturas/fechar")
 
-def fechar_fatura(mes_referencia: Optional[str] = Form(None)):
+def fechar_fatura(
+    mes_referencia: Optional[str] = Form(None),
+    data_inicio: Optional[str] = Form(None),
+    data_fim: Optional[str] = Form(None),
+    leitura_final: Optional[float] = Form(None),
+):
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
-    cursor = conn.cursor()
+    try:
 
-    cursor.execute("SELECT chave, valor FROM configuracoes")
+        cursor = conn.cursor()
 
-    config = dict(cursor.fetchall())
+        cursor.execute("SELECT chave, valor FROM configuracoes")
 
-    cursor.execute("SELECT chave, valor FROM configuracoes_texto")
+        config = dict(cursor.fetchall())
 
-    cfg_txt = dict(cursor.fetchall()) if cursor else {}
+        cursor.execute("SELECT chave, valor FROM configuracoes_texto")
 
-    # Adiciona bandeira à config para o cálculo correto
+        cfg_txt = dict(cursor.fetchall()) if cursor else {}
 
-    config["bandeira_tipo"] = cfg_txt.get("bandeira_tipo", "verde")
+        # Adiciona bandeira à config para o cálculo correto
 
-    config["tarifa_bandeira"] = None
+        config["bandeira_tipo"] = cfg_txt.get("bandeira_tipo", "verde")
 
-    cursor.execute("SELECT kwh, timestamp FROM historico_consumo ORDER BY id DESC LIMIT 1")
+        config["tarifa_bandeira"] = None
 
-    row_last = cursor.fetchone()
+        cursor.execute("SELECT kwh, timestamp FROM historico_consumo ORDER BY id DESC LIMIT 1")
 
-    
+        row_last = cursor.fetchone()
 
-    leitura_inicial = config.get("leitura_inicial", 2504.0)
+        leitura_inicial = float(config.get("leitura_inicial", 2504.0))
 
-    kwh_atual = row_last[0] if row_last else leitura_inicial
+        kwh_atual_medidor = float(row_last[0]) if row_last else leitura_inicial
+        kwh_fechamento = (
+            float(leitura_final)
+            if isinstance(leitura_final, (int, float))
+            else kwh_atual_medidor
+        )
 
-    consumo = max(0.0, kwh_atual - leitura_inicial)
+        consumo = round(max(0.0, kwh_fechamento - leitura_inicial), 2)
 
-    custos = calcular_custo(consumo, config)
+        custos = calcular_custo(consumo, config)
 
-    agora = datetime.now()
+        agora = datetime.now()
 
-    data_ini_dt = obter_data_inicio_ciclo(config, cfg_txt, agora)
+        if isinstance(data_inicio, str) and data_inicio.strip():
+            data_ini_dt = parse_data_br(data_inicio.strip()) or obter_data_inicio_ciclo(config, cfg_txt, agora)
+        else:
+            data_ini_dt = obter_data_inicio_ciclo(config, cfg_txt, agora)
 
-    data_inicio = data_ini_dt.strftime("%d/%m/%Y")
+        if isinstance(data_fim, str) and data_fim.strip():
+            dt_fim_dt = parse_data_br(data_fim.strip()) or agora
+            data_fim_str = dt_fim_dt.strftime("%d/%m/%Y %H:%M") if (":" in data_fim) else f"{dt_fim_dt.strftime('%d/%m/%Y')} {agora.strftime('%H:%M')}"
+        else:
+            dt_fim_dt = agora
+            data_fim_str = agora.strftime("%d/%m/%Y %H:%M")
 
-    data_fim = agora.strftime("%d/%m/%Y %H:%M")
+        data_inicio_str = data_ini_dt.strftime("%d/%m/%Y")
 
-    if isinstance(mes_referencia, str) and mes_referencia.strip():
-        mes_ref = mes_referencia.strip()
-        cursor.execute("""
-            INSERT OR REPLACE INTO faturas_historico 
-            (mes_referencia, data_inicio, data_fim, leitura_inicial, leitura_final, consumo_kwh, valor_total, detalhes_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, (mes_ref, data_inicio, data_fim, leitura_inicial, kwh_atual, consumo, custos["total"], json.dumps(custos)))
-    else:
-        mes_ref_base = calcular_mes_referencia_ciclo(data_ini_dt, agora)
+        # Captura pulsos atuais e anteriores para permitir reabertura exata sem perda de pulsos
+        cursor.execute("SELECT valor FROM configuracoes WHERE chave='pulsos_iniciais_ciclo'")
+        row_p_ini = cursor.fetchone()
+        pulsos_iniciais_ant = float(row_p_ini[0]) if row_p_ini else -1.0
+
+        cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
+        row_p = cursor.fetchone()
+        ultimo_p = float(row_p[0]) if row_p else 0.0
+
+        custos["pulsos_iniciais_ciclo_anterior"] = pulsos_iniciais_ant
+        custos["data_inicio_ciclo_iso"] = data_ini_dt.strftime("%Y-%m-%d")
+        custos["data_fim_iso"] = dt_fim_dt.strftime("%Y-%m-%d")
+        custos["status_fatura"] = "fechada"
+        custos["observacao"] = ""
+        custos["tarifas_snapshot"] = {
+            "tarifa": float(config.get("tarifa", 0.79)),
+            "pis": float(config.get("pis", 0.9)),
+            "cofins": float(config.get("cofins", 4.2)),
+            "cosip": float(config.get("cosip", 12.50)),
+            "bandeira_tipo": config.get("bandeira_tipo", "verde"),
+            "icms_faixa1_limite": float(config.get("icms_faixa1_limite", 90.0)),
+            "icms_faixa1_aliquota": float(config.get("icms_faixa1_aliquota", 0.0)),
+            "icms_faixa2_limite": float(config.get("icms_faixa2_limite", 200.0)),
+            "icms_faixa2_aliquota": float(config.get("icms_faixa2_aliquota", 12.0)),
+            "icms_faixa3_aliquota": float(config.get("icms_faixa3_aliquota", config.get("icms", 18.0))),
+        }
+
+        if isinstance(mes_referencia, str) and mes_referencia.strip():
+            mes_ref_base = mes_referencia.strip()
+        else:
+            mes_ref_base = calcular_mes_referencia_ciclo(data_ini_dt, dt_fim_dt)
+
         mes_ref = mes_ref_base
         sufixo = 2
         while True:
@@ -987,34 +1078,283 @@ def fechar_fatura(mes_referencia: Optional[str] = Form(None)):
                 break
             mes_ref = f"{mes_ref_base} ({sufixo})"
             sufixo += 1
+
         cursor.execute("""
             INSERT INTO faturas_historico 
             (mes_referencia, data_inicio, data_fim, leitura_inicial, leitura_final, consumo_kwh, valor_total, detalhes_json)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, (mes_ref, data_inicio, data_fim, leitura_inicial, kwh_atual, consumo, custos["total"], json.dumps(custos)))
+        """, (mes_ref, data_inicio_str, data_fim_str, leitura_inicial, kwh_fechamento, consumo, custos["total"], json.dumps(custos)))
 
-    # Pega os pulsos atuais do ESP e define como nova base do ciclo
-    cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
-    row_p = cursor.fetchone()
-    ultimo_p = row_p[0] if row_p else 0.0
+        cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (kwh_fechamento,))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (ultimo_p,))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('data_inicio_ciclo', ?)", (dt_fim_dt.strftime("%Y-%m-%d"),))
 
-    cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (kwh_atual,))
-    cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (ultimo_p,))
-    cursor.execute("INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('data_inicio_ciclo', ?)", (agora.strftime("%Y-%m-%d"),))
+        conn.commit()
+    finally:
+        conn.close()
 
-    conn.commit()
-
-    conn.close()
-
-    registrar_auditoria("CICLO", f"Fechamento de Fatura ({mes_ref})", f"Fatura de {mes_ref} fechada com consumo de {consumo:.2f} kWh e valor total de R$ {custos['total']:.2f}. Nova leitura inicial: {kwh_atual:.2f} kWh.", "INFO", "Painel Web")
+    registrar_auditoria("CICLO", f"Fechamento de Fatura ({mes_ref})", f"Fatura de {mes_ref} fechada com consumo de {consumo:.2f} kWh e valor total de R$ {custos['total']:.2f}. Nova leitura inicial: {kwh_fechamento:.2f} kWh.", "INFO", "Painel Web")
     return {
 
         "status": "sucesso",
 
         "mensagem": f"Fatura de {mes_ref} fechada e arquivada com sucesso!",
 
-        "nova_leitura_inicial": kwh_atual
+        "nova_leitura_inicial": kwh_fechamento
 
+    }
+
+
+@router.post("/api/faturas/{fatura_id}/reabrir")
+def reabrir_fatura(fatura_id: int):
+    """
+    Reabre a última fatura fechada e restaura exatamente o ciclo anterior (leitura inicial, data de início
+    e offset de pulsos), preservando todos os pulsos acumulados pelo ESP32 após o fechamento acidental.
+    """
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM faturas_historico ORDER BY id DESC LIMIT 1")
+        row_max = cursor.fetchone()
+        if not row_max:
+            return {"status": "erro", "mensagem": "Nenhuma fatura fechada encontrada."}
+        if int(row_max[0]) != int(fatura_id):
+            return {
+                "status": "erro",
+                "mensagem": "Apenas a fatura fechada mais recente pode ser reaberta diretamente para manter a continuidade das leituras."
+            }
+
+        cursor.execute(
+            "SELECT mes_referencia, data_inicio, leitura_inicial, consumo_kwh, detalhes_json "
+            "FROM faturas_historico WHERE id = ?",
+            (fatura_id,),
+        )
+        row_fat = cursor.fetchone()
+        if not row_fat:
+            return {"status": "erro", "mensagem": "Fatura não encontrada."}
+
+        mes_ref, data_ini_str, leitura_ini_ant, consumo_ant, det_json = row_fat
+        det = json.loads(det_json) if det_json else {}
+
+        # Restaura data de início ISO
+        dt_ini_iso = det.get("data_inicio_ciclo_iso")
+        if not dt_ini_iso:
+            dt_p = parse_data_br(data_ini_str)
+            dt_ini_iso = dt_p.strftime("%Y-%m-%d") if dt_p else datetime.now().strftime("%Y-%m-%d")
+
+        # Restaura offset de pulsos sem perder pulsos acumulados desde o fechamento
+        cursor.execute("SELECT valor FROM configuracoes WHERE chave='pulsos_iniciais_ciclo'")
+        row_p_atual = cursor.fetchone()
+        pulsos_ini_atual = float(row_p_atual[0]) if row_p_atual else 0.0
+
+        if "pulsos_iniciais_ciclo_anterior" in det and det["pulsos_iniciais_ciclo_anterior"] is not None:
+            pulsos_restaurados = float(det["pulsos_iniciais_ciclo_anterior"])
+        else:
+            pulsos_restaurados = max(0.0, pulsos_ini_atual - float(consumo_ant or 0.0) * 800.0)
+
+        cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (float(leitura_ini_ant),))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (pulsos_restaurados,))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('data_inicio_ciclo', ?)", (dt_ini_iso,))
+        cursor.execute("DELETE FROM faturas_historico WHERE id = ?", (fatura_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    registrar_auditoria(
+        "CICLO",
+        f"Reabertura de Ciclo ({mes_ref})",
+        f"Fatura {mes_ref} reaberta para correção. Leitura inicial restaurada para {float(leitura_ini_ant):.2f} kWh (início: {data_ini_str}).",
+        "AVISO",
+        "Painel Web",
+    )
+    return {
+        "status": "sucesso",
+        "mensagem": f"Ciclo {mes_ref} reaberto com sucesso! Todas as leituras e pulsos posteriores foram preservados."
+    }
+
+
+@router.post("/api/faturas/{fatura_id}/editar")
+def editar_fatura(
+    fatura_id: int,
+    mes_referencia: str = Form(...),
+    data_inicio: str = Form(...),
+    data_fim: str = Form(...),
+    leitura_inicial: float = Form(...),
+    leitura_final: float = Form(...),
+    consumo_kwh: Optional[float] = Form(None),
+    bandeira_tipo: str = Form("verde"),
+    tarifa: float = Form(...),
+    cosip: float = Form(...),
+    pis: float = Form(...),
+    cofins: float = Form(...),
+    icms_faixa1_limite: Optional[float] = Form(None),
+    icms_faixa1_aliquota: Optional[float] = Form(None),
+    icms_faixa2_limite: Optional[float] = Form(None),
+    icms_faixa2_aliquota: Optional[float] = Form(None),
+    icms_faixa3_aliquota: Optional[float] = Form(None),
+    status_fatura: str = Form("fechada"),
+    observacao: str = Form(""),
+    sincronizar_ciclo_atual: Optional[str] = Form(None),
+):
+    """
+    Corrige qualquer fatura fechada (mudança de datas do ciclo, tarifas, bandeira, leituras)
+    ou coloca a fatura em modo 'analise' (contestação de valor).
+    """
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT mes_referencia, leitura_final, detalhes_json FROM faturas_historico WHERE id = ?",
+            (fatura_id,),
+        )
+        row_old = cursor.fetchone()
+        if not row_old:
+            return {"status": "erro", "mensagem": "Fatura não encontrada."}
+
+        old_mes_ref, old_leitura_final, old_det_json = row_old
+        old_det = json.loads(old_det_json) if old_det_json else {}
+
+        mes_ref_limpo = mes_referencia.strip()
+        cursor.execute(
+            "SELECT id FROM faturas_historico WHERE mes_referencia = ? AND id != ?",
+            (mes_ref_limpo, fatura_id),
+        )
+        if cursor.fetchone():
+            return {"status": "erro", "mensagem": f"Já existe outra fatura registrada com a referência '{mes_ref_limpo}'."}
+
+        cursor.execute("SELECT chave, valor FROM configuracoes")
+        config_base = dict(cursor.fetchall())
+
+        dt_ini_p = parse_data_br(data_inicio.strip())
+        dt_fim_p = parse_data_br(data_fim.strip())
+        data_inicio_br = dt_ini_p.strftime("%d/%m/%Y") if dt_ini_p else data_inicio.strip()
+        if dt_fim_p:
+            data_fim_br = dt_fim_p.strftime("%d/%m/%Y %H:%M") if (":" in data_fim) else dt_fim_p.strftime("%d/%m/%Y")
+        else:
+            data_fim_br = data_fim.strip()
+
+        cons_calc = (
+            round(max(0.0, float(consumo_kwh)), 2)
+            if isinstance(consumo_kwh, (int, float))
+            else round(max(0.0, float(leitura_final) - float(leitura_inicial)), 2)
+        )
+
+        snap_ant = old_det.get("tarifas_snapshot", {})
+        cfg_fatura = dict(config_base)
+        cfg_fatura["tarifa"] = float(tarifa)
+        cfg_fatura["cosip"] = float(cosip)
+        cfg_fatura["pis"] = float(pis)
+        cfg_fatura["cofins"] = float(cofins)
+        cfg_fatura["bandeira_tipo"] = bandeira_tipo.strip().lower()
+        cfg_fatura["tarifa_bandeira"] = None
+        if icms_faixa1_limite is not None:
+            cfg_fatura["icms_faixa1_limite"] = float(icms_faixa1_limite)
+        elif "icms_faixa1_limite" in snap_ant:
+            cfg_fatura["icms_faixa1_limite"] = float(snap_ant["icms_faixa1_limite"])
+        if icms_faixa1_aliquota is not None:
+            cfg_fatura["icms_faixa1_aliquota"] = float(icms_faixa1_aliquota)
+        elif "icms_faixa1_aliquota" in snap_ant:
+            cfg_fatura["icms_faixa1_aliquota"] = float(snap_ant["icms_faixa1_aliquota"])
+        if icms_faixa2_limite is not None:
+            cfg_fatura["icms_faixa2_limite"] = float(icms_faixa2_limite)
+        elif "icms_faixa2_limite" in snap_ant:
+            cfg_fatura["icms_faixa2_limite"] = float(snap_ant["icms_faixa2_limite"])
+        if icms_faixa2_aliquota is not None:
+            cfg_fatura["icms_faixa2_aliquota"] = float(icms_faixa2_aliquota)
+        elif "icms_faixa2_aliquota" in snap_ant:
+            cfg_fatura["icms_faixa2_aliquota"] = float(snap_ant["icms_faixa2_aliquota"])
+        if icms_faixa3_aliquota is not None:
+            cfg_fatura["icms_faixa3_aliquota"] = float(icms_faixa3_aliquota)
+        elif "icms_faixa3_aliquota" in snap_ant:
+            cfg_fatura["icms_faixa3_aliquota"] = float(snap_ant["icms_faixa3_aliquota"])
+
+        custos = calcular_custo(cons_calc, cfg_fatura)
+        status_limpo = "analise" if str(status_fatura).strip().lower() == "analise" else "fechada"
+        obs_limpa = str(observacao or "").strip()
+
+        if "pulsos_iniciais_ciclo_anterior" in old_det:
+            custos["pulsos_iniciais_ciclo_anterior"] = old_det["pulsos_iniciais_ciclo_anterior"]
+        custos["data_inicio_ciclo_iso"] = dt_ini_p.strftime("%Y-%m-%d") if dt_ini_p else old_det.get("data_inicio_ciclo_iso", "")
+        custos["data_fim_iso"] = dt_fim_p.strftime("%Y-%m-%d") if dt_fim_p else old_det.get("data_fim_iso", "")
+        custos["status_fatura"] = status_limpo
+        custos["observacao"] = obs_limpa
+        custos["tarifas_snapshot"] = {
+            "tarifa": float(cfg_fatura["tarifa"]),
+            "pis": float(cfg_fatura["pis"]),
+            "cofins": float(cfg_fatura["cofins"]),
+            "cosip": float(cfg_fatura["cosip"]),
+            "bandeira_tipo": cfg_fatura["bandeira_tipo"],
+            "icms_faixa1_limite": float(cfg_fatura.get("icms_faixa1_limite", 90.0)),
+            "icms_faixa1_aliquota": float(cfg_fatura.get("icms_faixa1_aliquota", 0.0)),
+            "icms_faixa2_limite": float(cfg_fatura.get("icms_faixa2_limite", 200.0)),
+            "icms_faixa2_aliquota": float(cfg_fatura.get("icms_faixa2_aliquota", 12.0)),
+            "icms_faixa3_aliquota": float(cfg_fatura.get("icms_faixa3_aliquota", 18.0)),
+        }
+
+        cursor.execute(
+            """
+            UPDATE faturas_historico
+            SET mes_referencia = ?, data_inicio = ?, data_fim = ?,
+                leitura_inicial = ?, leitura_final = ?, consumo_kwh = ?,
+                valor_total = ?, detalhes_json = ?
+            WHERE id = ?
+            """,
+            (
+                mes_ref_limpo,
+                data_inicio_br,
+                data_fim_br,
+                float(leitura_inicial),
+                float(leitura_final),
+                cons_calc,
+                custos["total"],
+                json.dumps(custos),
+                fatura_id,
+            ),
+        )
+
+        # Se for a última fatura fechada e o usuário marcou para refletir no ciclo atual aberto:
+        if str(sincronizar_ciclo_atual or "").lower() in ("1", "true", "on", "sim"):
+            cursor.execute("SELECT id FROM faturas_historico ORDER BY id DESC LIMIT 1")
+            row_top = cursor.fetchone()
+            if row_top and int(row_top[0]) == int(fatura_id):
+                cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (float(leitura_final),))
+                if dt_fim_p:
+                    cursor.execute(
+                        "INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('data_inicio_ciclo', ?)",
+                        (dt_fim_p.strftime("%Y-%m-%d"),),
+                    )
+                if old_leitura_final is not None:
+                    delta_kwh = float(leitura_final) - float(old_leitura_final)
+                    if abs(delta_kwh) > 0.0001:
+                        cursor.execute("SELECT valor FROM configuracoes WHERE chave='pulsos_iniciais_ciclo'")
+                        rp_ini = cursor.fetchone()
+                        cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
+                        rp_ult = cursor.fetchone()
+                        if rp_ini and rp_ult:
+                            novo_offset = max(0.0, min(float(rp_ult[0]), float(rp_ini[0]) + delta_kwh * 800.0))
+                            cursor.execute(
+                                "INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)",
+                                (novo_offset,),
+                            )
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    status_txt = "EM ANÁLISE" if status_limpo == "analise" else "FECHADA"
+    registrar_auditoria(
+        "CICLO",
+        f"Correção de Fatura ({mes_ref_limpo})",
+        f"Fatura {old_mes_ref} atualizada para Ref. {mes_ref_limpo} [{status_txt}] | Período: {data_inicio_br} a {data_fim_br} | Consumo: {cons_calc:.2f} kWh | Total: R$ {custos['total']:.2f}"
+        + (f" | Obs: {obs_limpa}" if obs_limpa else ""),
+        "AVISO" if status_limpo == "analise" else "INFO",
+        "Painel Web",
+    )
+    return {
+        "status": "sucesso",
+        "mensagem": f"Fatura {mes_ref_limpo} atualizada com sucesso ({status_txt})!",
+        "valor_total": custos["total"],
+        "consumo_kwh": cons_calc,
     }
 
 
@@ -1024,7 +1364,7 @@ def fechar_fatura(mes_referencia: Optional[str] = Form(None)):
 
 def resetar_dados():
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -1062,7 +1402,7 @@ def resetar_dados():
 
 def gerar_pdf(fatura_id: Optional[int] = None):
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
 
@@ -1099,11 +1439,18 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
         custos = json.loads(det_json) if det_json else calcular_custo(consumo, config)
 
-        titulo_fatura = f"FATURA DE ENERGIA - REF. {mes_ref}"
+        status_f = custos.get("status_fatura", "fechada")
+        obs_f = str(custos.get("observacao") or "").strip()
 
-        mes_ref_badge = f"{mes_ref} (Fechada)"
+        if status_f == "analise":
+            titulo_fatura = f"FATURA DE ENERGIA - REF. {mes_ref} (EM ANÁLISE / CONTESTADA)"
+            mes_ref_badge = f"{mes_ref} (Em Análise)"
+        else:
+            titulo_fatura = f"FATURA DE ENERGIA - REF. {mes_ref}"
+            mes_ref_badge = f"{mes_ref} (Fechada)"
 
         periodo_ciclo_txt = f"{dt_ini} a {dt_fim}"
+        obs_html = f"<p style='font-size:11px;color:#b45309;background:#fef3c7;padding:6px 10px;border-radius:6px;margin:8px 0 0 0;'><b>Observação / Análise:</b> {obs_f}</p>" if obs_f else ""
 
     else:
 
@@ -1129,6 +1476,7 @@ def gerar_pdf(fatura_id: Optional[int] = None):
         mes_ref_badge = f"{mes_ref_calc} (Em Aberto)"
 
         periodo_ciclo_txt = f"{dt_ini_ciclo.strftime('%d/%m/%Y')} até {agora_dt.strftime('%d/%m/%Y')} (Prev. fechamento: {dt_fech_prev.strftime('%d/%m/%Y')} • ciclo {dias_ciclo_prev}d)"
+        obs_html = ""
 
     conn.close()
 
@@ -1189,6 +1537,7 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
           <p style='font-size:12px;color:#334155;margin:8px 0 0 0;'><b>Mês de Referência:</b> {mes_ref_badge} | <b>Período do Ciclo:</b> {periodo_ciclo_txt}</p>
           <p style='font-size:11px;color:#64748b;margin:4px 0 0 0;'><b>Emissão:</b> {emissao_txt} | <b>Unidade Consumidora:</b> #48291 | <b>Bandeira:</b> {band_nome}</p>
+          {obs_html}
 
         </div>
 

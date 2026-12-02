@@ -6,12 +6,13 @@ e processamento/retomada contínua de leituras do medidor DDS238-4.
 
 import calendar
 import sqlite3
+import time
 
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Optional
 
-from app.core.database import DB_PATH
+from app.core.database import DB_PATH, get_db_connection
 from app.models import BANDEIRAS_TABELA
 
 
@@ -232,36 +233,44 @@ def construir_comparativo_ciclos(
     mes_ref_aberto = calcular_mes_referencia_ciclo_aberto(dt_ini_aberto, dia_fechamento, agora)
 
     # 3. Histórico bruto estritamente anterior ao início do ciclo atual (para meses antigos não fechados manualmente)
+    # Agrega por dia diretamente no SQL (máx ~365 linhas) para manter resposta em milissegundos mesmo em bancos grandes
     dt_corte_iso = dt_ini_aberto.strftime("%Y-%m-%d 00:00:00")
     cursor.execute("""
-        SELECT timestamp, kwh
+        SELECT date(timestamp) as dia, MIN(kwh), MAX(kwh)
         FROM historico_consumo
         WHERE timestamp < ? AND timestamp >= date('now', 'localtime', '-12 months')
-        ORDER BY timestamp ASC
+        GROUP BY date(timestamp)
+        ORDER BY dia ASC
     """, (dt_corte_iso,))
     rows_antigas = cursor.fetchall()
     if rows_antigas:
         grupos_ciclo: dict[str, dict] = {}
         teto_antigo = dt_ini_aberto - timedelta(days=1)
-        for ts_str, kwh_val in rows_antigas:
+        cache_ref_janela: dict[tuple[datetime, datetime], str] = {}
+        for dia_str, min_k, max_k in rows_antigas:
+            if not dia_str:
+                continue
             try:
-                dt_pt = datetime.strptime(str(ts_str)[:19], "%Y-%m-%d %H:%M:%S")
+                dt_pt = datetime.strptime(str(dia_str)[:10], "%Y-%m-%d")
             except Exception:
-                try:
-                    dt_pt = datetime.strptime(str(ts_str)[:10], "%Y-%m-%d")
-                except Exception:
-                    continue
+                continue
             win_start, win_end = _janela_ciclo_por_data(dt_pt, dia_fechamento)
             if win_end > teto_antigo:
                 win_end = teto_antigo
             if win_end < win_start:
                 win_end = win_start
-            ref_win = calcular_mes_referencia_ciclo(win_start, win_end + timedelta(days=1))
+            chave_cache = (win_start, win_end)
+            ref_win = cache_ref_janela.get(chave_cache)
+            if ref_win is None:
+                ref_win = calcular_mes_referencia_ciclo(win_start, win_end + timedelta(days=1))
+                cache_ref_janela[chave_cache] = ref_win
             if ref_win in refs_fechadas_base or ref_win == mes_ref_aberto:
                 continue
-            grp = grupos_ciclo.setdefault(ref_win, {"min_kwh": float(kwh_val), "max_kwh": float(kwh_val)})
-            grp["min_kwh"] = min(grp["min_kwh"], float(kwh_val))
-            grp["max_kwh"] = max(grp["max_kwh"], float(kwh_val))
+            min_f = float(min_k if min_k is not None else 0.0)
+            max_f = float(max_k if max_k is not None else min_f)
+            grp = grupos_ciclo.setdefault(ref_win, {"min_kwh": min_f, "max_kwh": max_f})
+            grp["min_kwh"] = min(grp["min_kwh"], min_f)
+            grp["max_kwh"] = max(grp["max_kwh"], max_f)
 
         for ref_win, grp in grupos_ciclo.items():
             cons_win = round(max(0.0, grp["max_kwh"] - grp["min_kwh"]), 2)
@@ -431,127 +440,91 @@ def calcular_custo(consumo_kwh: float, config: dict) -> dict:
 
 def processar_leitura(pulsos: float):
 
-    conn = sqlite3.connect(DB_PATH)
+    for tentativa in range(3):
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        try:
+            # Guarda o último número bruto de pulsos enviado pelo ESP32
+            cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('ultimo_pulsos_esp', ?)", (pulsos,))
 
-    cursor = conn.cursor()
+            # Busca a referência de pulsos no início do ciclo
+            cursor.execute("SELECT valor FROM configuracoes WHERE chave='pulsos_iniciais_ciclo'")
+            row_p_ini = cursor.fetchone()
+            pulsos_iniciais = row_p_ini[0] if row_p_ini else -1.0
 
-    try:
+            # Se é a primeira leitura ou se o ESP32 resetou para menor que a base:
+            if pulsos_iniciais < 0 or pulsos < pulsos_iniciais:
+                pulsos_iniciais = pulsos
+                cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (pulsos_iniciais,))
 
-        # Guarda o último número bruto de pulsos enviado pelo ESP32
+            # Busca a Leitura Inicial Física do medidor
+            cursor.execute("SELECT valor FROM configuracoes WHERE chave='leitura_inicial'")
+            row_l_ini = cursor.fetchone()
+            leitura_inicial = row_l_ini[0] if row_l_ini else 2504.0
 
-        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('ultimo_pulsos_esp', ?)", (pulsos,))
+            # Consumo acumulado no ciclo ATUAL = (Pulsos Atuais - Pulsos no Início do Ciclo) / 800 (DDS238-4 com 800 imp/kWh)
+            pulsos_novos = max(0.0, pulsos - pulsos_iniciais)
+            consumo_kwh_ciclo = pulsos_novos / 800.0
 
-        # Busca a referência de pulsos no início do ciclo
+            # Leitura Física Real Atual no Visor = Leitura Inicial + Consumo do Ciclo
+            kwh_total = round(leitura_inicial + consumo_kwh_ciclo, 3)
 
-        cursor.execute("SELECT valor FROM configuracoes WHERE chave='pulsos_iniciais_ciclo'")
+            # Verifica último registro gravado no histórico
+            cursor.execute("SELECT timestamp, kwh FROM historico_consumo ORDER BY id DESC LIMIT 1")
+            row_last = cursor.fetchone()
+            agora = datetime.now()
+            agora_str = agora.strftime("%Y-%m-%d %H:%M:%S")
 
-        row_p_ini = cursor.fetchone()
-
-        pulsos_iniciais = row_p_ini[0] if row_p_ini else -1.0
-
-        # Se é a primeira leitura ou se o ESP32 resetou para menor que a base:
-
-        if pulsos_iniciais < 0 or pulsos < pulsos_iniciais:
-
-            pulsos_iniciais = pulsos
-
-            cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (pulsos_iniciais,))
-
-        # Busca a Leitura Inicial Física do medidor
-
-        cursor.execute("SELECT valor FROM configuracoes WHERE chave='leitura_inicial'")
-
-        row_l_ini = cursor.fetchone()
-
-        leitura_inicial = row_l_ini[0] if row_l_ini else 2504.0
-
-        # Consumo acumulado no ciclo ATUAL = (Pulsos Atuais - Pulsos no Início do Ciclo) / 800 (DDS238-4 com 800 imp/kWh)
-
-        pulsos_novos = max(0.0, pulsos - pulsos_iniciais)
-
-        consumo_kwh_ciclo = pulsos_novos / 800.0
-
-        # Leitura Física Real Atual no Visor = Leitura Inicial + Consumo do Ciclo
-
-        kwh_total = round(leitura_inicial + consumo_kwh_ciclo, 3)
-
-        # Verifica último registro gravado no histórico
-
-        cursor.execute("SELECT timestamp, kwh FROM historico_consumo ORDER BY id DESC LIMIT 1")
-
-        row_last = cursor.fetchone()
-
-        agora = datetime.now()
-
-        agora_str = agora.strftime("%Y-%m-%d %H:%M:%S")
-
-        if row_last:
-
-            try:
-
-                ultimo_tempo = datetime.strptime(row_last[0], "%Y-%m-%d %H:%M:%S")
-
-            except Exception:
-
+            if row_last:
                 try:
-
-                    ultimo_tempo = datetime.fromisoformat(row_last[0])
-
+                    ultimo_tempo = datetime.strptime(row_last[0], "%Y-%m-%d %H:%M:%S")
                 except Exception:
+                    try:
+                        ultimo_tempo = datetime.fromisoformat(row_last[0])
+                    except Exception:
+                        ultimo_tempo = agora
 
-                    ultimo_tempo = agora
+                ultimo_kwh = float(row_last[1])
+                delta_tempo = (agora - ultimo_tempo).total_seconds()
+                delta_kwh = kwh_total - ultimo_kwh
 
-            ultimo_kwh = float(row_last[1])
+                # RETOMADA INTELIGENTE:
+                # Se o App ou o ESP32 ficaram offline (> 10 minutos) e acumularam consumo durante a queda:
+                # Preenche o intervalo interpolando suavemente a cada 30 minutos para que o histórico
+                # e os gráficos diários/horários reflitam o consumo contínuo ocorrido durante a ausência.
+                if delta_tempo > 600 and delta_kwh > 0.001:
+                    passos = max(1, int(delta_tempo // 1800))
+                    if passos > 1:
+                        kwh_passo = delta_kwh / passos
+                        seg_passo = delta_tempo / passos
+                        for i in range(1, passos):
+                            t_interp = ultimo_tempo + timedelta(seconds=i * seg_passo)
+                            k_interp = round(ultimo_kwh + i * kwh_passo, 3)
+                            cursor.execute(
+                                "INSERT INTO historico_consumo (timestamp, kwh) VALUES (?, ?)",
+                                (t_interp.strftime("%Y-%m-%d %H:%M:%S"), k_interp),
+                            )
 
-            delta_tempo = (agora - ultimo_tempo).total_seconds()
+                # Evita poluir o banco gravando registros redundantes a cada heartbeat se o consumo não mudou
+                if delta_kwh <= 0.0001 and delta_tempo < 300:
+                    conn.commit()
+                    return
 
-            delta_kwh = kwh_total - ultimo_kwh
+            cursor.execute("INSERT INTO historico_consumo (timestamp, kwh) VALUES (?, ?)", (agora_str, kwh_total))
+            conn.commit()
+            return
 
-            # RETOMADA INTELIGENTE:
+        except sqlite3.OperationalError as e:
+            if "locked" in str(e).lower() and tentativa < 2:
+                time.sleep(0.25 * (tentativa + 1))
+                continue
+            print(f"Erro no processamento da leitura: {e}")
+            return
 
-            # Se o App ou o ESP32 ficaram offline (> 10 minutos) e acumularam consumo durante a queda:
+        except Exception as e:
+            print(f"Erro no processamento da leitura: {e}")
+            return
 
-            # Preenche o intervalo interpolando suavemente a cada 30 minutos para que o histórico
-
-            # e os gráficos diários/horários reflitam o consumo contínuo ocorrido durante a ausência.
-
-            if delta_tempo > 600 and delta_kwh > 0.001:
-
-                passos = max(1, int(delta_tempo // 1800))
-
-                if passos > 1:
-
-                    kwh_passo = delta_kwh / passos
-
-                    seg_passo = delta_tempo / passos
-
-                    for i in range(1, passos):
-
-                        t_interp = ultimo_tempo + timedelta(seconds=i * seg_passo)
-
-                        k_interp = round(ultimo_kwh + i * kwh_passo, 3)
-
-                        cursor.execute("INSERT INTO historico_consumo (timestamp, kwh) VALUES (?, ?)", 
-
-                                       (t_interp.strftime("%Y-%m-%d %H:%M:%S"), k_interp))
-
-            # Evita poluir o banco gravando registros redundantes a cada heartbeat se o consumo não mudou
-
-            if delta_kwh <= 0.0001 and delta_tempo < 300:
-
-                conn.commit()
-
-                return
-
-        cursor.execute("INSERT INTO historico_consumo (timestamp, kwh) VALUES (?, ?)", (agora_str, kwh_total))
-
-        conn.commit()
-
-    except Exception as e:
-
-        print(f"Erro no processamento da leitura: {e}")
-
-    finally:
-
-        conn.close()
+        finally:
+            conn.close()
 

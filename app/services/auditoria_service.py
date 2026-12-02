@@ -7,12 +7,13 @@ import sqlite3
 
 from datetime import datetime
 
-from app.core.database import DB_PATH
+from app.core.database import get_db_connection
 
 
 def registrar_auditoria(categoria: str, acao: str, detalhes: str, nivel: str = "INFO", origem: str = "Painel Web"):
+    conn = None
     try:
-        conn = sqlite3.connect(DB_PATH)
+        conn = get_db_connection()
         cursor = conn.cursor()
         agora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute("""
@@ -20,7 +21,9 @@ def registrar_auditoria(categoria: str, acao: str, detalhes: str, nivel: str = "
             VALUES (?, ?, ?, ?, ?, ?)
         """, (agora_str, categoria, acao, detalhes, nivel, origem))
         conn.commit()
-        conn.close()
     except Exception as e:
         print(f"Erro ao registrar auditoria: {e}")
+    finally:
+        if conn:
+            conn.close()
 

@@ -385,7 +385,7 @@
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        async function carregarAnalytics(periodo = 'ciclo_atual', dataIni = '', dataFim = '', faturaId = null) {
+        async function carregarAnalytics(periodo = 'ciclo_atual', dataIni = '', dataFim = '', faturaId = null, tentativa = 0) {
             try {
                 let url = `/api/analytics/dados?periodo=${periodo}`;
                 if (periodo === 'custom' && dataIni && dataFim) {
@@ -394,6 +394,9 @@
                     url += `&fatura_id=${faturaId}`;
                 }
                 const res = await fetch(url);
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
                 const data = await res.json();
                 dadosAtuais = data;
 
@@ -420,17 +423,28 @@
                 renderizarTabelaFaturas(data.faturas);
             } catch (e) {
                 console.error("Erro ao carregar dados do analytics:", e);
+                if (tentativa < 1) {
+                    setTimeout(() => carregarAnalytics(periodo, dataIni, dataFim, faturaId, tentativa + 1), 1200);
+                    return;
+                }
+                const badgePeriodo = document.getElementById('badge-periodo-ativo');
+                if (badgePeriodo) badgePeriodo.innerText = "Falha ao carregar dados — tente atualizar";
+                const tbody = document.getElementById('tabela-faturas-body');
+                if (tbody) {
+                    tbody.innerHTML = `<tr><td colspan="12" class="p-6 text-center text-rose-400">Erro ao carregar dados analíticos (${e.message}). Clique em um filtro acima para tentar novamente.</td></tr>`;
+                }
             }
         }
 
         function atualizarKPIs(kpis) {
             if (!kpis) return;
-            document.getElementById('kpi-consumo').innerText = `${kpis.consumo_total_kwh.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh`;
-            document.getElementById('kpi-custo').innerText = `R$ ${kpis.custo_total_rs.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-            document.getElementById('kpi-pico-hora').innerText = kpis.pico_hora;
-            document.getElementById('kpi-dia-semana').innerText = kpis.dia_semana_pico;
-            document.getElementById('kpi-media-diaria').innerText = `${kpis.media_diaria_kwh.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh/dia`;
-            document.getElementById('kpi-media-custo').innerText = `R$ ${kpis.media_diaria_rs.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / dia`;
+            const n = v => Number(v || 0);
+            document.getElementById('kpi-consumo').innerText = `${n(kpis.consumo_total_kwh).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh`;
+            document.getElementById('kpi-custo').innerText = `R$ ${n(kpis.custo_total_rs).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+            document.getElementById('kpi-pico-hora').innerText = kpis.pico_hora || 'Sem pico registrado';
+            document.getElementById('kpi-dia-semana').innerText = kpis.dia_semana_pico || 'Sem registro';
+            document.getElementById('kpi-media-diaria').innerText = `${n(kpis.media_diaria_kwh).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh/dia`;
+            document.getElementById('kpi-media-custo').innerText = `R$ ${n(kpis.media_diaria_rs).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / dia`;
             
             const badgeIcms = document.getElementById('badge-icms-status');
             if (badgeIcms) {
@@ -675,9 +689,19 @@
             badgeTotal.innerText = `${faturas.length} faturas registradas`;
             tbody.innerHTML = faturas.map(f => {
                 const isAberto = f.tipo === "aberto";
+                const isAnalise = !isAberto && f.status_fatura === "analise";
                 const tag = isAberto
                     ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 animate-pulse">Em Aberto</span>`
-                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`;
+                    : (isAnalise
+                        ? `<span title="${(f.observacao || 'Em análise / contestação').replace(/"/g, '&quot;')}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">Em Análise</span>`
+                        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`);
+
+                const btnEditar = !isAberto
+                    ? `<button type="button" onclick="abrirModalEditarFaturaAnalytics(${f.id})" title="Corrigir datas, tarifas, bandeira ou marcar em análise" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all shadow-sm"><i class="fa-solid fa-pen-to-square"></i></button>`
+                    : '';
+                const btnReabrir = (!isAberto && f.is_mais_recente)
+                    ? `<button type="button" onclick="reabrirCicloAnalytics(${f.id}, '${String(f.mes_referencia).replace(/'/g, "\\'")}')" title="Reabrir este ciclo e voltar como estava" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition-all shadow-sm"><i class="fa-solid fa-rotate-left"></i></button>`
+                    : '';
 
                 return `
                     <tr class="hover:bg-slate-800/40 transition-colors ${isAberto ? 'bg-emerald-950/10' : ''}">
@@ -688,20 +712,22 @@
                             </div>
                         </td>
                         <td class="p-3 text-slate-400 whitespace-nowrap">${f.periodo}</td>
-                        <td class="p-3 text-right text-slate-300 font-mono">${f.leitura_inicial.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300 font-mono">${f.leitura_final.toFixed(2)}</td>
-                        <td class="p-3 text-right font-bold text-white font-mono">${f.consumo_kwh.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.bruto_energia.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.bruto_bandeira.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.icms.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.pis_cofins.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.cosip.toFixed(2)}</td>
-                        <td class="p-3 text-right font-black text-emerald-400 text-sm">R$ ${f.valor_total.toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300 font-mono">${Number(f.leitura_inicial || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300 font-mono">${Number(f.leitura_final || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right font-bold text-white font-mono">${Number(f.consumo_kwh || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.bruto_energia || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.bruto_bandeira || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.icms || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.pis_cofins || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.cosip || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right font-black text-emerald-400 text-sm">R$ ${Number(f.valor_total || 0).toFixed(2)}</td>
                         <td class="p-3 text-center whitespace-nowrap no-print">
-                            <div class="inline-flex items-center gap-1.5">
+                            <div class="inline-flex items-center gap-1">
                                 <button type="button" onclick="filtrarPorFatura(${isAberto ? 'null' : f.id})" title="${isAberto ? 'Filtrar gráficos pelo ciclo atual' : 'Analisar este ciclo nos gráficos'}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 transition-all shadow-sm">
                                     <i class="fa-solid fa-magnifying-glass-chart"></i>
                                 </button>
+                                ${btnEditar}
+                                ${btnReabrir}
                                 <a href="${f.pdf_url}" target="_blank" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition-all shadow-sm">
                                     <i class="fa-solid fa-file-pdf"></i> PDF
                                 </a>
@@ -722,7 +748,7 @@
             csv += "Referencia;Periodo;Leitura Inicial;Leitura Final;Consumo (kWh);Energia (R$);Bandeira (R$);ICMS (R$);PIS/COFINS (R$);COSIP (R$);Total Fatura (R$)\n";
 
             dadosAtuais.faturas.forEach(f => {
-                csv += `"${f.mes_referencia}";"${f.periodo}";${f.leitura_inicial.toFixed(2).replace('.', ',')};${f.leitura_final.toFixed(2).replace('.', ',')};${f.consumo_kwh.toFixed(2).replace('.', ',')};${f.bruto_energia.toFixed(2).replace('.', ',')};${f.bruto_bandeira.toFixed(2).replace('.', ',')};${f.icms.toFixed(2).replace('.', ',')};${f.pis_cofins.toFixed(2).replace('.', ',')};${f.cosip.toFixed(2).replace('.', ',')};${f.valor_total.toFixed(2).replace('.', ',')}\n`;
+                csv += `"${f.mes_referencia}";"${f.periodo}";${Number(f.leitura_inicial || 0).toFixed(2).replace('.', ',')};${Number(f.leitura_final || 0).toFixed(2).replace('.', ',')};${Number(f.consumo_kwh || 0).toFixed(2).replace('.', ',')};${Number(f.bruto_energia || 0).toFixed(2).replace('.', ',')};${Number(f.bruto_bandeira || 0).toFixed(2).replace('.', ',')};${Number(f.icms || 0).toFixed(2).replace('.', ',')};${Number(f.pis_cofins || 0).toFixed(2).replace('.', ',')};${Number(f.cosip || 0).toFixed(2).replace('.', ',')};${Number(f.valor_total || 0).toFixed(2).replace('.', ',')}\n`;
             });
 
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -734,6 +760,261 @@
             link.click();
             document.body.removeChild(link);
         }
+
+        async function reabrirCicloAnalytics(id, mesRef) {
+            if (!confirm(`Deseja REABRIR a fatura ${mesRef}?\n\nO ciclo voltará exatamente para o estado anterior, preservando todas as medições acumuladas.`)) return;
+            try {
+                const res = await fetch(`/api/faturas/${id}/reabrir`, { method: 'POST' });
+                const json = await res.json();
+                alert(json.mensagem);
+                if (json.status === 'sucesso') {
+                    mudarPeriodo('ciclo_atual');
+                }
+            } catch (e) {
+                alert("Erro ao reabrir ciclo: " + e);
+            }
+        }
+
+        function abrirModalEditarFaturaAnalytics(faturaId) {
+            const lista = (dadosAtuais && dadosAtuais.faturas) ? dadosAtuais.faturas : [];
+            const f = lista.find(item => item.id === faturaId);
+            if (!f) return;
+            const det = f.detalhes || {};
+            const snap = det.tarifas_snapshot || {};
+
+            document.getElementById('an_ef_id').value = f.id;
+            document.getElementById('an_ef_mes_ref').value = f.mes_referencia || '';
+            document.getElementById('an_ef_status').value = f.status_fatura || 'fechada';
+            document.getElementById('an_ef_observacao').value = f.observacao || '';
+            document.getElementById('an_ef_data_ini').value = f.data_inicio_iso || '';
+            document.getElementById('an_ef_data_fim').value = f.data_fim_iso || '';
+            document.getElementById('an_ef_leitura_ini').value = Number(f.leitura_inicial || 0).toFixed(2);
+            document.getElementById('an_ef_leitura_fim').value = Number(f.leitura_final || 0).toFixed(2);
+            document.getElementById('an_ef_bandeira').value = snap.bandeira_tipo || det.bandeira_tipo || 'verde';
+            document.getElementById('an_ef_tarifa').value = snap.tarifa ?? det.tarifa ?? 0.79;
+            document.getElementById('an_ef_cosip').value = snap.cosip ?? det.cosip ?? f.cosip ?? 12.50;
+            document.getElementById('an_ef_pis').value = snap.pis ?? 0.9;
+            document.getElementById('an_ef_cofins').value = snap.cofins ?? 4.2;
+
+            const wrapSync = document.getElementById('an_ef_wrap_sync');
+            const chkSync = document.getElementById('an_ef_sincronizar_ciclo');
+            if (wrapSync && chkSync) {
+                chkSync.checked = false;
+                if (f.is_mais_recente) wrapSync.classList.remove('hidden');
+                else wrapSync.classList.add('hidden');
+            }
+            const fb = document.getElementById('an_ef_hist_feedback');
+            if (fb) fb.className = 'hidden text-[11px] px-2.5 py-1.5 rounded-lg border';
+            atualizarConsumoEdicaoAnalytics();
+            document.getElementById('modal-editar-fatura-analytics').classList.remove('hidden');
+        }
+
+        function fecharModalEditarFaturaAnalytics() {
+            document.getElementById('modal-editar-fatura-analytics').classList.add('hidden');
+        }
+
+        function atualizarConsumoEdicaoAnalytics() {
+            const li = parseFloat(document.getElementById('an_ef_leitura_ini').value) || 0;
+            const lf = parseFloat(document.getElementById('an_ef_leitura_fim').value) || 0;
+            document.getElementById('an_ef_consumo_preview').value = `${Math.max(0, lf - li).toFixed(2)} kWh`;
+        }
+
+        async function puxarLeiturasAnalytics() {
+            const di = document.getElementById('an_ef_data_ini').value;
+            const df = document.getElementById('an_ef_data_fim').value;
+            const fb = document.getElementById('an_ef_hist_feedback');
+            const btn = document.getElementById('btn_an_puxar_hist');
+            if (!di || !df) {
+                if (fb) {
+                    fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300';
+                    fb.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> Selecione a Data Início e a Data de Fechamento primeiro.';
+                }
+                return;
+            }
+            if (btn) btn.disabled = true;
+            if (fb) {
+                fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300';
+                fb.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Consultando leituras gravadas no banco para este período...';
+            }
+            try {
+                const res = await fetch(`/api/faturas/leituras-periodo?data_inicio=${di}&data_fim=${df}`);
+                const json = await res.json();
+                if (json.encontrado) {
+                    const antIni = parseFloat(document.getElementById('an_ef_leitura_ini').value) || 0;
+                    const antFim = parseFloat(document.getElementById('an_ef_leitura_fim').value) || 0;
+                    const novIni = Number(json.leitura_inicial);
+                    const novFim = Number(json.leitura_final);
+                    document.getElementById('an_ef_leitura_ini').value = novIni.toFixed(2);
+                    document.getElementById('an_ef_leitura_fim').value = novFim.toFixed(2);
+                    atualizarConsumoEdicaoAnalytics();
+                    const mudou = Math.abs(antIni - novIni) > 0.009 || Math.abs(antFim - novFim) > 0.009;
+                    if (fb) {
+                        fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+                        fb.innerHTML = mudou
+                            ? `<i class="fa-solid fa-circle-check mr-1"></i> Leituras atualizadas pelo histórico (${json.registros} medições: <strong>${novIni.toFixed(2)}</strong> → <strong>${novFim.toFixed(2)} kWh</strong>).`
+                            : `<i class="fa-solid fa-circle-check mr-1"></i> Histórico consultado (${json.registros} medições): os campos já estão com os valores exatos do período (<strong>${novIni.toFixed(2)}</strong> → <strong>${novFim.toFixed(2)} kWh</strong>).`;
+                    }
+                } else {
+                    if (fb) {
+                        fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300';
+                        fb.innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1"></i> Nenhuma medição encontrada no histórico do banco para o intervalo selecionado.';
+                    }
+                }
+            } catch (e) {
+                if (fb) {
+                    fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300';
+                    fb.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1"></i> Erro ao consultar histórico: ${e}`;
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function salvarEdicaoFaturaAnalytics(event) {
+            event.preventDefault();
+            const id = document.getElementById('an_ef_id').value;
+            const fd = new FormData();
+            fd.append('mes_referencia', document.getElementById('an_ef_mes_ref').value);
+            fd.append('status_fatura', document.getElementById('an_ef_status').value);
+            fd.append('observacao', document.getElementById('an_ef_observacao').value);
+            fd.append('data_inicio', document.getElementById('an_ef_data_ini').value);
+            fd.append('data_fim', document.getElementById('an_ef_data_fim').value);
+            fd.append('leitura_inicial', document.getElementById('an_ef_leitura_ini').value);
+            fd.append('leitura_final', document.getElementById('an_ef_leitura_fim').value);
+            fd.append('bandeira_tipo', document.getElementById('an_ef_bandeira').value);
+            fd.append('tarifa', document.getElementById('an_ef_tarifa').value);
+            fd.append('cosip', document.getElementById('an_ef_cosip').value);
+            fd.append('pis', document.getElementById('an_ef_pis').value);
+            fd.append('cofins', document.getElementById('an_ef_cofins').value);
+            if (document.getElementById('an_ef_sincronizar_ciclo')?.checked) {
+                fd.append('sincronizar_ciclo_atual', '1');
+            }
+            try {
+                const res = await fetch(`/api/faturas/${id}/editar`, { method: 'POST', body: fd });
+                const json = await res.json();
+                alert(json.mensagem);
+                if (json.status === 'sucesso') {
+                    fecharModalEditarFaturaAnalytics();
+                    carregarAnalytics(periodoAtual);
+                }
+            } catch (e) {
+                alert("Erro ao salvar correção: " + e);
+            }
+        }
     </script>
+
+    <!-- Modal de Correção / Análise de Fatura (Analytics) -->
+    <div id="modal-editar-fatura-analytics"
+        class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-xl rounded-2xl p-6 shadow-2xl relative space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                        <i class="fa-solid fa-pen-to-square text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Corrigir Fatura / Marcar em Análise</h3>
+                        <p class="text-[11px] text-slate-400">Ajuste datas de ciclo, leituras, tarifas, bandeira ou conteste valores</p>
+                    </div>
+                </div>
+                <button type="button" onclick="fecharModalEditarFaturaAnalytics()"
+                    class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-all">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+            <form onsubmit="salvarEdicaoFaturaAnalytics(event)" class="space-y-3.5">
+                <input type="hidden" id="an_ef_id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Mês de Referência</label>
+                        <input type="text" id="an_ef_mes_ref" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Situação da Fatura</label>
+                        <select id="an_ef_status" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-semibold outline-none">
+                            <option value="fechada">Fechada (Confirmada)</option>
+                            <option value="analise">Em Análise / Contestada</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Observação / Motivo da Contestação</label>
+                    <input type="text" id="an_ef_observacao" placeholder="Ex: Divergência de bandeira ou data de leitura" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                </div>
+                <div class="space-y-1.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Início</label>
+                            <input type="date" id="an_ef_data_ini" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Fechamento</label>
+                            <input type="date" id="an_ef_data_fim" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                        </div>
+                        <button type="button" id="btn_an_puxar_hist" onclick="puxarLeiturasAnalytics()"
+                            title="Consulta as medições gravadas pelo ESP32 entre as datas selecionadas e preenche automaticamente a Leitura Inicial e Final."
+                            class="w-full px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-all">
+                            <i class="fa-solid fa-database mr-1"></i> Buscar Leituras do Período
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-slate-400 leading-snug">
+                        <i class="fa-solid fa-circle-info text-cyan-400/80 mr-1"></i>
+                        Se a concessionária alterou as datas do ciclo, ajuste os dias acima e clique em <strong>Buscar Leituras do Período</strong> para preencher automaticamente os valores do medidor gravados nesse intervalo.
+                    </p>
+                    <div id="an_ef_hist_feedback" class="hidden text-[11px] px-2.5 py-1.5 rounded-lg border"></div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Inicial</label>
+                        <input type="number" step="0.01" id="an_ef_leitura_ini" required oninput="atualizarConsumoEdicaoAnalytics()" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Final</label>
+                        <input type="number" step="0.01" id="an_ef_leitura_fim" required oninput="atualizarConsumoEdicaoAnalytics()" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Consumo</label>
+                        <input type="text" id="an_ef_consumo_preview" readonly class="w-full bg-slate-950/60 border border-slate-800 text-emerald-400 font-bold p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Bandeira</label>
+                        <select id="an_ef_bandeira" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                            <option value="verde">Verde</option>
+                            <option value="amarela">Amarela</option>
+                            <option value="vermelha1">Vermelha 1</option>
+                            <option value="vermelha2">Vermelha 2</option>
+                            <option value="escassez">Escassez</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Tarifa</label>
+                        <input type="number" step="0.0001" id="an_ef_tarifa" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">COSIP</label>
+                        <input type="number" step="0.01" id="an_ef_cosip" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">PIS (%)</label>
+                        <input type="number" step="0.01" id="an_ef_pis" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">COFINS (%)</label>
+                        <input type="number" step="0.01" id="an_ef_cofins" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                </div>
+                <label id="an_ef_wrap_sync" class="hidden flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer">
+                    <input type="checkbox" id="an_ef_sincronizar_ciclo" class="mt-0.5 rounded border-slate-600 text-indigo-500">
+                    <span class="text-[11px] text-slate-300">Sincronizar o ciclo atual em aberto com a nova <strong>Leitura Final</strong> e <strong>Data de Fechamento</strong>.</span>
+                </label>
+                <div class="flex items-center justify-end gap-2.5 pt-1">
+                    <button type="button" onclick="fecharModalEditarFaturaAnalytics()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg">Recalcular e Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>

@@ -8,7 +8,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Query
 
-from app.core.database import DB_PATH
+from app.core.database import get_db_connection
 from app.services.energia_service import (
     calcular_custo,
     obter_data_inicio_ciclo,
@@ -30,7 +30,20 @@ def api_analytics_dados(
     data_fim: Optional[str] = Query(None),
     fatura_id: Optional[int] = Query(None),
 ):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
+    try:
+        return _executar_analytics_dados(conn, periodo, data_inicio, data_fim, fatura_id)
+    finally:
+        conn.close()
+
+
+def _executar_analytics_dados(
+    conn: sqlite3.Connection,
+    periodo: str,
+    data_inicio: Optional[str],
+    data_fim: Optional[str],
+    fatura_id: Optional[int],
+):
     cursor = conn.cursor()
     cursor.execute("SELECT chave, valor FROM configuracoes")
     config = dict(cursor.fetchall())
@@ -54,8 +67,8 @@ def api_analytics_dados(
     periodo_descricao = ""
 
     if periodo == "ciclo_atual":
-        filtro_sql = "WHERE date(timestamp) >= date(?)"
-        params = [filtro_inicio_iso]
+        filtro_sql = "WHERE timestamp >= ?"
+        params = [f"{filtro_inicio_iso} 00:00:00"]
         periodo_descricao = f"Ciclo Atual • Ref. {mes_ref_aberto} ({dt_ini_formatada} até Hoje)"
     elif periodo == "fatura" and fatura_id is not None:
         cursor.execute(
@@ -69,8 +82,8 @@ def api_analytics_dados(
             dt_f_fim = parse_data_br(row_fat[3]) or agora
             filtro_inicio_iso = dt_f_ini.strftime("%Y-%m-%d")
             filtro_fim_iso = dt_f_fim.strftime("%Y-%m-%d")
-            filtro_sql = "WHERE date(timestamp) >= date(?) AND date(timestamp) <= date(?)"
-            params = [filtro_inicio_iso, filtro_fim_iso]
+            filtro_sql = "WHERE timestamp >= ? AND timestamp <= ?"
+            params = [f"{filtro_inicio_iso} 00:00:00", f"{filtro_fim_iso} 23:59:59"]
             det_f = json.loads(row_fat[6]) if row_fat[6] else calcular_custo(float(row_fat[4] or 0.0), config)
             fatura_selecionada = {
                 "id": row_fat[0],
@@ -82,8 +95,8 @@ def api_analytics_dados(
             periodo_descricao = f"Fatura Fechada • Ref. {row_fat[1]} ({dt_f_ini.strftime('%d/%m/%Y')} a {dt_f_fim.strftime('%d/%m/%Y')})"
         else:
             periodo = "ciclo_atual"
-            filtro_sql = "WHERE date(timestamp) >= date(?)"
-            params = [filtro_inicio_iso]
+            filtro_sql = "WHERE timestamp >= ?"
+            params = [f"{filtro_inicio_iso} 00:00:00"]
             periodo_descricao = f"Ciclo Atual • Ref. {mes_ref_aberto} ({dt_ini_formatada} até Hoje)"
     elif periodo == "ciclo_anterior":
         cursor.execute(
@@ -96,8 +109,8 @@ def api_analytics_dados(
             dt_f_fim = parse_data_br(row_fat[3]) or agora
             filtro_inicio_iso = dt_f_ini.strftime("%Y-%m-%d")
             filtro_fim_iso = dt_f_fim.strftime("%Y-%m-%d")
-            filtro_sql = "WHERE date(timestamp) >= date(?) AND date(timestamp) <= date(?)"
-            params = [filtro_inicio_iso, filtro_fim_iso]
+            filtro_sql = "WHERE timestamp >= ? AND timestamp <= ?"
+            params = [f"{filtro_inicio_iso} 00:00:00", f"{filtro_fim_iso} 23:59:59"]
             det_f = json.loads(row_fat[6]) if row_fat[6] else calcular_custo(float(row_fat[4] or 0.0), config)
             fatura_selecionada = {
                 "id": row_fat[0],
@@ -112,8 +125,8 @@ def api_analytics_dados(
             mes_ref_ant = calcular_mes_referencia_ciclo(dt_ant_ini, dt_ant_fim + timedelta(days=1))
             filtro_inicio_iso = dt_ant_ini.strftime("%Y-%m-%d")
             filtro_fim_iso = dt_ant_fim.strftime("%Y-%m-%d")
-            filtro_sql = "WHERE date(timestamp) >= date(?) AND date(timestamp) <= date(?)"
-            params = [filtro_inicio_iso, filtro_fim_iso]
+            filtro_sql = "WHERE timestamp >= ? AND timestamp <= ?"
+            params = [f"{filtro_inicio_iso} 00:00:00", f"{filtro_fim_iso} 23:59:59"]
             periodo_descricao = f"Ciclo Anterior • Ref. {mes_ref_ant} ({dt_ant_ini.strftime('%d/%m/%Y')} a {dt_ant_fim.strftime('%d/%m/%Y')})"
     elif periodo == "24h":
         # Pega a partir de 00:00:00 do dia de hoje para não misturar
@@ -143,8 +156,8 @@ def api_analytics_dados(
         filtro_fim_iso = agora.strftime("%Y-%m-%d")
         periodo_descricao = "Histórico por Ciclos (Últimos 12 Ciclos)"
     elif periodo == "custom" and data_inicio and data_fim:
-        filtro_sql = "WHERE date(timestamp) >= date(?) AND date(timestamp) <= date(?)"
-        params = [data_inicio, data_fim]
+        filtro_sql = "WHERE timestamp >= ? AND timestamp <= ?"
+        params = [f"{data_inicio} 00:00:00", f"{data_fim} 23:59:59"]
         filtro_inicio_iso = data_inicio
         filtro_fim_iso = data_fim
         try:
@@ -154,8 +167,8 @@ def api_analytics_dados(
         except Exception:
             periodo_descricao = f"Personalizado ({data_inicio} a {data_fim})"
     else:
-        filtro_sql = "WHERE date(timestamp) >= date(?)"
-        params = [filtro_inicio_iso]
+        filtro_sql = "WHERE timestamp >= ?"
+        params = [f"{filtro_inicio_iso} 00:00:00"]
         periodo_descricao = f"Ciclo Atual • Ref. {mes_ref_aberto} ({dt_ini_formatada} até Hoje)"
 
     # Comparativo por Ciclo (Últimos 12 Ciclos) — calculado uma vez e reutilizado em periodo=='ano'
@@ -287,6 +300,7 @@ def api_analytics_dados(
     # Relatório Consolidado de Faturas
     cursor.execute("SELECT id, mes_referencia, data_inicio, data_fim, leitura_inicial, leitura_final, consumo_kwh, valor_total, detalhes_json FROM faturas_historico ORDER BY id DESC")
     faturas_rows = cursor.fetchall()
+    ultimo_fatura_id = faturas_rows[0][0] if faturas_rows else None
     faturas_rows_ordenadas = sorted(faturas_rows, key=lambda r: chave_ordenacao_mes_ref(r[1]), reverse=True)
 
     tabela_faturas = []
@@ -299,18 +313,22 @@ def api_analytics_dados(
             "tipo": "fechada",
             "mes_referencia": f[1],
             "periodo": f"{f[2]} a {f[3]}",
-            "data_inicio_iso": dt_f_ini.strftime("%Y-%m-%d") if dt_f_ini else None,
-            "data_fim_iso": dt_f_fim.strftime("%Y-%m-%d") if dt_f_fim else None,
-            "leitura_inicial": f[4],
-            "leitura_final": f[5],
-            "consumo_kwh": f[6],
-            "bruto_energia": det.get("bruto_energia", 0.0),
-            "bruto_bandeira": det.get("bruto_bandeira", 0.0),
-            "icms": det.get("val_icms", 0.0),
-            "pis_cofins": round(det.get("val_pis", 0.0) + det.get("val_cofins", 0.0), 2),
-            "cosip": det.get("cosip", 0.0),
-            "valor_total": f[7],
+            "data_inicio_iso": det.get("data_inicio_ciclo_iso") or (dt_f_ini.strftime("%Y-%m-%d") if dt_f_ini else None),
+            "data_fim_iso": det.get("data_fim_iso") or (dt_f_fim.strftime("%Y-%m-%d") if dt_f_fim else None),
+            "leitura_inicial": float(f[4] or 0.0),
+            "leitura_final": float(f[5] or 0.0),
+            "consumo_kwh": float(f[6] or 0.0),
+            "bruto_energia": float(det.get("bruto_energia") or 0.0),
+            "bruto_bandeira": float(det.get("bruto_bandeira") or 0.0),
+            "icms": float(det.get("val_icms") or 0.0),
+            "pis_cofins": round(float(det.get("val_pis") or 0.0) + float(det.get("val_cofins") or 0.0), 2),
+            "cosip": float(det.get("cosip") or 0.0),
+            "valor_total": float(f[7] or 0.0),
             "bandeira_nome": det.get("bandeira_nome", "Bandeira Verde"),
+            "status_fatura": det.get("status_fatura", "fechada"),
+            "observacao": det.get("observacao", ""),
+            "is_mais_recente": (f[0] == ultimo_fatura_id),
+            "detalhes": det,
             "pdf_url": f"/gerar-pdf?fatura_id={f[0]}"
         })
 
@@ -321,21 +339,19 @@ def api_analytics_dados(
         "periodo": f"{dt_ini_formatada} até Agora",
         "data_inicio_iso": dt_ini_aberto.strftime("%Y-%m-%d"),
         "data_fim_iso": agora.strftime("%Y-%m-%d"),
-        "leitura_inicial": leitura_ini_atual,
-        "leitura_final": leitura_fim_atual,
-        "consumo_kwh": round(consumo_aberto, 2),
-        "bruto_energia": custos_aberto.get("bruto_energia", 0.0),
-        "bruto_bandeira": custos_aberto.get("bruto_bandeira", 0.0),
-        "icms": custos_aberto.get("val_icms", 0.0),
-        "pis_cofins": round(custos_aberto.get("val_pis", 0.0) + custos_aberto.get("val_cofins", 0.0), 2),
-        "cosip": custos_aberto.get("cosip", 0.0),
-        "valor_total": custos_aberto.get("total", 0.0),
+        "leitura_inicial": float(leitura_ini_atual or 0.0),
+        "leitura_final": float(leitura_fim_atual or 0.0),
+        "consumo_kwh": round(float(consumo_aberto or 0.0), 2),
+        "bruto_energia": float(custos_aberto.get("bruto_energia") or 0.0),
+        "bruto_bandeira": float(custos_aberto.get("bruto_bandeira") or 0.0),
+        "icms": float(custos_aberto.get("val_icms") or 0.0),
+        "pis_cofins": round(float(custos_aberto.get("val_pis") or 0.0) + float(custos_aberto.get("val_cofins") or 0.0), 2),
+        "cosip": float(custos_aberto.get("cosip") or 0.0),
+        "valor_total": float(custos_aberto.get("total") or 0.0),
         "bandeira_nome": custos_aberto.get("bandeira_nome", "Bandeira Verde"),
         "pdf_url": "/gerar-pdf"
     }
     tabela_faturas.insert(0, fatura_aberto)
-
-    conn.close()
 
     return {
         "periodo": periodo,

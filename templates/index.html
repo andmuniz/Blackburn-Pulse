@@ -803,13 +803,6 @@
 
                 <div class="flex items-center gap-2">
 
-                    <button type="button" onclick="restaurarCicloAnterior()"
-                        class="text-xs text-amber-400 hover:text-amber-300 font-semibold px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-colors">
-
-                        <i class="fa-solid fa-clock-rotate-left mr-1"></i> Recuperar Consumo Anterior
-
-                    </button>
-
                     <button onclick="resetarDados()"
                         class="text-xs text-rose-400 hover:text-rose-300 font-semibold px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 transition-colors">
 
@@ -1126,7 +1119,7 @@
                         <i class="fa-solid fa-shield-halved"></i> Aviso Importante
                     </p>
                     <p class="text-[11px] text-amber-200/85">
-                        Ao fechar o ciclo, a fatura será arquivada e a contagem atual voltará para <strong>0,00 kWh</strong> a partir da leitura final informada. Caso ocorra fechamento acidental ou divergência na conta, você poderá <strong>Reabrir o Ciclo</strong> ou <strong>Corrigir</strong> a fatura a qualquer momento.
+                        Ao fechar o ciclo, a fatura será arquivada e a contagem atual voltará para <strong>0,00 kWh</strong> a partir da leitura final informada. Caso haja divergência posterior de data, leitura, tarifa ou bandeira, você poderá <strong>Corrigir</strong> ou marcar a fatura como <strong>Em Análise</strong> no histórico de forma isolada, sem afetar o ciclo atual.
                     </p>
                 </div>
 
@@ -1315,11 +1308,10 @@
                         </div>
                     </div>
 
-                    <label id="ef_wrap_sync" class="hidden flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer">
-                        <input type="checkbox" id="ef_sincronizar_ciclo"
-                            class="mt-0.5 rounded border-slate-600 text-indigo-500 focus:ring-indigo-500">
-                        <span class="text-[11px] text-slate-300">Sincronizar o ciclo atual em aberto com a nova <strong>Leitura Final</strong> e <strong>Data de Fechamento</strong> (recomendado se a concessionária mudou o dia de leitura do último ciclo).</span>
-                    </label>
+                    <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400">
+                        <i class="fa-solid fa-shield-halved text-indigo-400 mr-1"></i>
+                        Esta correção é <strong>100% isolada</strong>: altera apenas esta fatura arquivada (e seus relatórios/PDF), sem interferir na leitura atual do medidor nem no ciclo em aberto.
+                    </div>
 
                     <div class="flex items-center justify-end gap-2.5 pt-1">
                         <button type="button" onclick="fecharModalEditarFatura()"
@@ -1986,10 +1978,6 @@
                         ? `<span title="${(f.observacao || 'Em análise / contestação').replace(/"/g, '&quot;')}" class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">Em Análise</span>`
                         : `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`;
 
-                    const btnReabrir = f.is_mais_recente
-                        ? `<button type="button" onclick="reabrirCicloFatura(${f.id}, '${String(f.mes_referencia).replace(/'/g, "\\'")}')" title="Reabrir este ciclo e voltar exatamente como estava" class="inline-flex items-center gap-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-amber-500/30"><i class="fa-solid fa-rotate-left"></i> Reabrir</button>`
-                        : '';
-
                     return `
                     <tr class="hover:bg-slate-800/40 transition-colors">
 
@@ -2007,10 +1995,9 @@
 
                         <td class="py-3 px-4 text-right whitespace-nowrap">
                             <div class="inline-flex items-center gap-1.5">
-                                <button type="button" onclick="abrirModalEditarFatura(${f.id})" title="Corrigir datas, tarifas, bandeira ou colocar em análise" class="inline-flex items-center gap-1 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-indigo-500/30">
+                                <button type="button" onclick="abrirModalEditarFatura(${f.id})" title="Corrigir datas, tarifas, bandeira ou marcar em análise (isolado do ciclo atual)" class="inline-flex items-center gap-1 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-indigo-500/30">
                                     <i class="fa-solid fa-pen-to-square"></i> Corrigir
                                 </button>
-                                ${btnReabrir}
                                 <a href="/gerar-pdf/${f.id}" target="_blank" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-slate-700">
                                     <i class="fa-solid fa-file-pdf"></i> PDF
                                 </a>
@@ -2090,22 +2077,6 @@
             }
         }
 
-        async function reabrirCicloFatura(id, mesRef) {
-            if (!confirm(`Deseja REABRIR a fatura ${mesRef}?\n\nO ciclo voltará exatamente para o estado anterior (leitura inicial e data de início restauradas) preservando todos os pulsos medidos desde então.`)) return;
-            try {
-                const res = await fetch(`/api/faturas/${id}/reabrir`, { method: 'POST' });
-                const json = await res.json();
-                alert(json.mensagem);
-                if (json.status === 'sucesso') {
-                    await atualizarDados();
-                    await carregarFaturas();
-                    await carregarGrafico(periodoAtual);
-                }
-            } catch (e) {
-                alert("Erro ao reabrir ciclo: " + e);
-            }
-        }
-
         function abrirModalEditarFatura(faturaId) {
             const lista = window.faturasFechadasLista || [];
             const f = lista.find(item => item.id === faturaId);
@@ -2127,14 +2098,6 @@
             document.getElementById('ef_cosip').value = snap.cosip ?? det.cosip ?? dCfg.cosip ?? 12.50;
             document.getElementById('ef_pis').value = snap.pis ?? dCfg.pis ?? 0.9;
             document.getElementById('ef_cofins').value = snap.cofins ?? dCfg.cofins ?? 4.2;
-
-            const wrapSync = document.getElementById('ef_wrap_sync');
-            const chkSync = document.getElementById('ef_sincronizar_ciclo');
-            if (wrapSync && chkSync) {
-                chkSync.checked = false;
-                if (f.is_mais_recente) wrapSync.classList.remove('hidden');
-                else wrapSync.classList.add('hidden');
-            }
 
             const fb = document.getElementById('ef_hist_feedback');
             if (fb) fb.className = 'hidden text-[11px] px-2.5 py-1.5 rounded-lg border';
@@ -2220,9 +2183,6 @@
             fd.append('cosip', document.getElementById('ef_cosip').value);
             fd.append('pis', document.getElementById('ef_pis').value);
             fd.append('cofins', document.getElementById('ef_cofins').value);
-            if (document.getElementById('ef_sincronizar_ciclo')?.checked) {
-                fd.append('sincronizar_ciclo_atual', '1');
-            }
 
             try {
                 const res = await fetch(`/api/faturas/${id}/editar`, { method: 'POST', body: fd });
@@ -2583,30 +2543,6 @@
         }
 
         */
-
-        async function restaurarCicloAnterior() {
-
-            if (!confirm("Deseja recuperar o consumo acumulado gravado no histórico antes do zeramento acidental?")) return;
-
-            try {
-
-                const res = await fetch('/api/restaurar-ciclo', { method: 'POST' });
-
-                const json = await res.json();
-
-                alert(json.mensagem);
-
-                await atualizarDados();
-
-                await carregarGrafico(periodoAtual);
-
-            } catch (e) {
-
-                alert("Erro ao recuperar: " + e);
-
-            }
-
-        }
 
         async function sincronizarZerarCiclo() {
 

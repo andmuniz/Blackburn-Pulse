@@ -697,10 +697,7 @@
                         : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`);
 
                 const btnEditar = !isAberto
-                    ? `<button type="button" onclick="abrirModalEditarFaturaAnalytics(${f.id})" title="Corrigir datas, tarifas, bandeira ou marcar em análise" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all shadow-sm"><i class="fa-solid fa-pen-to-square"></i></button>`
-                    : '';
-                const btnReabrir = (!isAberto && f.is_mais_recente)
-                    ? `<button type="button" onclick="reabrirCicloAnalytics(${f.id}, '${String(f.mes_referencia).replace(/'/g, "\\'")}')" title="Reabrir este ciclo e voltar como estava" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition-all shadow-sm"><i class="fa-solid fa-rotate-left"></i></button>`
+                    ? `<button type="button" onclick="abrirModalEditarFaturaAnalytics(${f.id})" title="Corrigir datas, tarifas, bandeira ou marcar em análise (isolado do ciclo atual)" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all shadow-sm"><i class="fa-solid fa-pen-to-square"></i></button>`
                     : '';
 
                 return `
@@ -727,7 +724,6 @@
                                     <i class="fa-solid fa-magnifying-glass-chart"></i>
                                 </button>
                                 ${btnEditar}
-                                ${btnReabrir}
                                 <a href="${f.pdf_url}" target="_blank" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition-all shadow-sm">
                                     <i class="fa-solid fa-file-pdf"></i> PDF
                                 </a>
@@ -761,20 +757,6 @@
             document.body.removeChild(link);
         }
 
-        async function reabrirCicloAnalytics(id, mesRef) {
-            if (!confirm(`Deseja REABRIR a fatura ${mesRef}?\n\nO ciclo voltará exatamente para o estado anterior, preservando todas as medições acumuladas.`)) return;
-            try {
-                const res = await fetch(`/api/faturas/${id}/reabrir`, { method: 'POST' });
-                const json = await res.json();
-                alert(json.mensagem);
-                if (json.status === 'sucesso') {
-                    mudarPeriodo('ciclo_atual');
-                }
-            } catch (e) {
-                alert("Erro ao reabrir ciclo: " + e);
-            }
-        }
-
         function abrirModalEditarFaturaAnalytics(faturaId) {
             const lista = (dadosAtuais && dadosAtuais.faturas) ? dadosAtuais.faturas : [];
             const f = lista.find(item => item.id === faturaId);
@@ -796,13 +778,6 @@
             document.getElementById('an_ef_pis').value = snap.pis ?? 0.9;
             document.getElementById('an_ef_cofins').value = snap.cofins ?? 4.2;
 
-            const wrapSync = document.getElementById('an_ef_wrap_sync');
-            const chkSync = document.getElementById('an_ef_sincronizar_ciclo');
-            if (wrapSync && chkSync) {
-                chkSync.checked = false;
-                if (f.is_mais_recente) wrapSync.classList.remove('hidden');
-                else wrapSync.classList.add('hidden');
-            }
             const fb = document.getElementById('an_ef_hist_feedback');
             if (fb) fb.className = 'hidden text-[11px] px-2.5 py-1.5 rounded-lg border';
             atualizarConsumoEdicaoAnalytics();
@@ -886,9 +861,6 @@
             fd.append('cosip', document.getElementById('an_ef_cosip').value);
             fd.append('pis', document.getElementById('an_ef_pis').value);
             fd.append('cofins', document.getElementById('an_ef_cofins').value);
-            if (document.getElementById('an_ef_sincronizar_ciclo')?.checked) {
-                fd.append('sincronizar_ciclo_atual', '1');
-            }
             try {
                 const res = await fetch(`/api/faturas/${id}/editar`, { method: 'POST', body: fd });
                 const json = await res.json();
@@ -1005,10 +977,10 @@
                         <input type="number" step="0.01" id="an_ef_cofins" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
                     </div>
                 </div>
-                <label id="an_ef_wrap_sync" class="hidden flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer">
-                    <input type="checkbox" id="an_ef_sincronizar_ciclo" class="mt-0.5 rounded border-slate-600 text-indigo-500">
-                    <span class="text-[11px] text-slate-300">Sincronizar o ciclo atual em aberto com a nova <strong>Leitura Final</strong> e <strong>Data de Fechamento</strong>.</span>
-                </label>
+                <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400">
+                    <i class="fa-solid fa-shield-halved text-indigo-400 mr-1"></i>
+                    Esta correção é <strong>100% isolada</strong>: altera apenas esta fatura arquivada, sem interferir na leitura atual nem no ciclo em andamento.
+                </div>
                 <div class="flex items-center justify-end gap-2.5 pt-1">
                     <button type="button" onclick="fecharModalEditarFaturaAnalytics()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Cancelar</button>
                     <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg">Recalcular e Salvar</button>

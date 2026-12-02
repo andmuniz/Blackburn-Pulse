@@ -465,81 +465,6 @@ def save_config(
     return {"status": "ok"}
 
 
-@router.post("/api/restaurar-ciclo")
-
-def restaurar_ciclo():
-
-    """Recupera o consumo do ciclo anterior caso tenha sido zerado acidentalmente."""
-
-    conn = get_db_connection()
-
-    cursor = conn.cursor()
-
-    
-
-    cursor.execute("SELECT valor FROM configuracoes WHERE chave='leitura_inicial'")
-
-    row_l = cursor.fetchone()
-
-    leitura_ini = row_l[0] if row_l else 1958.50
-
-    cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
-
-    row_p = cursor.fetchone()
-
-    ultimo_p = row_p[0] if row_p else 0.0
-
-    # Busca o maior kWh gravado no histórico antes do zeramento acidental
-
-    cursor.execute("SELECT MAX(kwh) FROM historico_consumo WHERE kwh > ?", (leitura_ini,))
-
-    row_max = cursor.fetchone()
-
-    kwh_max = row_max[0] if row_max and row_max[0] else None
-
-    if kwh_max and kwh_max > leitura_ini:
-
-        kwh_consumido = kwh_max - leitura_ini
-
-        pulsos_consumidos = kwh_consumido * 800.0
-
-        pulsos_iniciais = max(0.0, ultimo_p - pulsos_consumidos)
-
-        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (pulsos_iniciais,))
-
-        
-
-        # Insere a leitura máxima recuperada no histórico
-
-        agora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-        cursor.execute("INSERT INTO historico_consumo (timestamp, kwh) VALUES (?, ?)", (agora_str, round(kwh_max, 3)))
-
-        conn.commit()
-
-        conn.close()
-
-        return {
-
-            "status": "sucesso", 
-
-            "mensagem": f"Ciclo restaurado com sucesso! Consumo recuperado: {kwh_consumido:.2f} kWh (Leitura atual: {kwh_max:.2f} kWh)."
-
-        }
-
-    else:
-
-        conn.close()
-
-        return {
-
-            "status": "erro",
-
-            "mensagem": "Nenhum histórico anterior com consumo acima da leitura inicial foi encontrado para restauração automática."
-
-        }
-
-
 @router.post("/api/esp32/config")
 
 def save_esp32_config(
@@ -1105,74 +1030,6 @@ def fechar_fatura(
     }
 
 
-@router.post("/api/faturas/{fatura_id}/reabrir")
-def reabrir_fatura(fatura_id: int):
-    """
-    Reabre a última fatura fechada e restaura exatamente o ciclo anterior (leitura inicial, data de início
-    e offset de pulsos), preservando todos os pulsos acumulados pelo ESP32 após o fechamento acidental.
-    """
-    conn = get_db_connection()
-    try:
-        cursor = conn.cursor()
-        cursor.execute("SELECT id FROM faturas_historico ORDER BY id DESC LIMIT 1")
-        row_max = cursor.fetchone()
-        if not row_max:
-            return {"status": "erro", "mensagem": "Nenhuma fatura fechada encontrada."}
-        if int(row_max[0]) != int(fatura_id):
-            return {
-                "status": "erro",
-                "mensagem": "Apenas a fatura fechada mais recente pode ser reaberta diretamente para manter a continuidade das leituras."
-            }
-
-        cursor.execute(
-            "SELECT mes_referencia, data_inicio, leitura_inicial, consumo_kwh, detalhes_json "
-            "FROM faturas_historico WHERE id = ?",
-            (fatura_id,),
-        )
-        row_fat = cursor.fetchone()
-        if not row_fat:
-            return {"status": "erro", "mensagem": "Fatura não encontrada."}
-
-        mes_ref, data_ini_str, leitura_ini_ant, consumo_ant, det_json = row_fat
-        det = json.loads(det_json) if det_json else {}
-
-        # Restaura data de início ISO
-        dt_ini_iso = det.get("data_inicio_ciclo_iso")
-        if not dt_ini_iso:
-            dt_p = parse_data_br(data_ini_str)
-            dt_ini_iso = dt_p.strftime("%Y-%m-%d") if dt_p else datetime.now().strftime("%Y-%m-%d")
-
-        # Restaura offset de pulsos sem perder pulsos acumulados desde o fechamento
-        cursor.execute("SELECT valor FROM configuracoes WHERE chave='pulsos_iniciais_ciclo'")
-        row_p_atual = cursor.fetchone()
-        pulsos_ini_atual = float(row_p_atual[0]) if row_p_atual else 0.0
-
-        if "pulsos_iniciais_ciclo_anterior" in det and det["pulsos_iniciais_ciclo_anterior"] is not None:
-            pulsos_restaurados = float(det["pulsos_iniciais_ciclo_anterior"])
-        else:
-            pulsos_restaurados = max(0.0, pulsos_ini_atual - float(consumo_ant or 0.0) * 800.0)
-
-        cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (float(leitura_ini_ant),))
-        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (pulsos_restaurados,))
-        cursor.execute("INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('data_inicio_ciclo', ?)", (dt_ini_iso,))
-        cursor.execute("DELETE FROM faturas_historico WHERE id = ?", (fatura_id,))
-        conn.commit()
-    finally:
-        conn.close()
-
-    registrar_auditoria(
-        "CICLO",
-        f"Reabertura de Ciclo ({mes_ref})",
-        f"Fatura {mes_ref} reaberta para correção. Leitura inicial restaurada para {float(leitura_ini_ant):.2f} kWh (início: {data_ini_str}).",
-        "AVISO",
-        "Painel Web",
-    )
-    return {
-        "status": "sucesso",
-        "mensagem": f"Ciclo {mes_ref} reaberto com sucesso! Todas as leituras e pulsos posteriores foram preservados."
-    }
-
-
 @router.post("/api/faturas/{fatura_id}/editar")
 def editar_fatura(
     fatura_id: int,
@@ -1194,10 +1051,9 @@ def editar_fatura(
     icms_faixa3_aliquota: Optional[float] = Form(None),
     status_fatura: str = Form("fechada"),
     observacao: str = Form(""),
-    sincronizar_ciclo_atual: Optional[str] = Form(None),
 ):
     """
-    Corrige qualquer fatura fechada (mudança de datas do ciclo, tarifas, bandeira, leituras)
+    Corrige qualquer fatura fechada de forma 100% isolada (sem alterar a leitura atual ou o ciclo em aberto)
     ou coloca a fatura em modo 'analise' (contestação de valor).
     """
     conn = get_db_connection()
@@ -1311,31 +1167,6 @@ def editar_fatura(
                 fatura_id,
             ),
         )
-
-        # Se for a última fatura fechada e o usuário marcou para refletir no ciclo atual aberto:
-        if str(sincronizar_ciclo_atual or "").lower() in ("1", "true", "on", "sim"):
-            cursor.execute("SELECT id FROM faturas_historico ORDER BY id DESC LIMIT 1")
-            row_top = cursor.fetchone()
-            if row_top and int(row_top[0]) == int(fatura_id):
-                cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (float(leitura_final),))
-                if dt_fim_p:
-                    cursor.execute(
-                        "INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('data_inicio_ciclo', ?)",
-                        (dt_fim_p.strftime("%Y-%m-%d"),),
-                    )
-                if old_leitura_final is not None:
-                    delta_kwh = float(leitura_final) - float(old_leitura_final)
-                    if abs(delta_kwh) > 0.0001:
-                        cursor.execute("SELECT valor FROM configuracoes WHERE chave='pulsos_iniciais_ciclo'")
-                        rp_ini = cursor.fetchone()
-                        cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
-                        rp_ult = cursor.fetchone()
-                        if rp_ini and rp_ult:
-                            novo_offset = max(0.0, min(float(rp_ult[0]), float(rp_ini[0]) + delta_kwh * 800.0))
-                            cursor.execute(
-                                "INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)",
-                                (novo_offset,),
-                            )
 
         conn.commit()
     finally:

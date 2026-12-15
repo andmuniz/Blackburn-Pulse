@@ -696,8 +696,17 @@
                         ? `<span title="${(f.observacao || 'Em análise / contestação').replace(/"/g, '&quot;')}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">Em Análise</span>`
                         : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`);
 
+                const isBloqueada = !isAberto && Boolean(f.edicao_bloqueada);
+                const tooltipEditar = isBloqueada
+                    ? (f.motivo_bloqueio || 'Edição inativada após 5 dias da confirmação como Fechada. Caso ainda haja correção, faça na próxima fatura.')
+                    : (isAnalise
+                        ? 'Corrigir datas, tarifas, bandeira ou confirmar fechamento (Em Análise — edição liberada)'
+                        : `Corrigir fatura (${f.dias_restantes_edicao || 5} dia(s) restante(s) — bloqueia em ${f.bloqueia_em || '5 dias'})`);
+
                 const btnEditar = !isAberto
-                    ? `<button type="button" onclick="abrirModalEditarFaturaAnalytics(${f.id})" title="Corrigir datas, tarifas, bandeira ou marcar em análise (isolado do ciclo atual)" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all shadow-sm"><i class="fa-solid fa-pen-to-square"></i></button>`
+                    ? (isBloqueada
+                        ? `<button type="button" disabled title="${tooltipEditar.replace(/"/g, '&quot;')}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-slate-800/70 text-slate-500 border border-slate-700/60 opacity-45 cursor-not-allowed"><i class="fa-solid fa-lock"></i></button>`
+                        : `<button type="button" onclick="abrirModalEditarFaturaAnalytics(${f.id})" title="${tooltipEditar.replace(/"/g, '&quot;')}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all shadow-sm"><i class="fa-solid fa-pen-to-square"></i></button>`)
                     : '';
 
                 return `
@@ -761,6 +770,10 @@
             const lista = (dadosAtuais && dadosAtuais.faturas) ? dadosAtuais.faturas : [];
             const f = lista.find(item => item.id === faturaId);
             if (!f) return;
+            if (f.edicao_bloqueada) {
+                alert(f.motivo_bloqueio || 'Edição inativada após 5 dias da confirmação como Fechada.');
+                return;
+            }
             const det = f.detalhes || {};
             const snap = det.tarifas_snapshot || {};
 
@@ -780,8 +793,36 @@
 
             const fb = document.getElementById('an_ef_hist_feedback');
             if (fb) fb.className = 'hidden text-[11px] px-2.5 py-1.5 rounded-lg border';
+            atualizarLabelObservacaoAnalytics();
+            renderizarHistoricoAlteracoesAnalytics(det.historico_alteracoes);
             atualizarConsumoEdicaoAnalytics();
             document.getElementById('modal-editar-fatura-analytics').classList.remove('hidden');
+        }
+
+        function atualizarLabelObservacaoAnalytics() {
+            const stEl = document.getElementById('an_ef_status');
+            const lblEl = document.getElementById('an_ef_obs_label');
+            if (!stEl || !lblEl) return;
+            lblEl.innerText = stEl.value === 'analise'
+                ? 'Motivo da Contestação / Análise'
+                : 'Nota / Resolução do Fechamento (opcional — limpe se era rascunho de análise)';
+        }
+
+        function renderizarHistoricoAlteracoesAnalytics(lista) {
+            const wrap = document.getElementById('an_ef_hist_alteracoes_wrap');
+            const ul = document.getElementById('an_ef_hist_alteracoes_list');
+            if (!wrap || !ul) return;
+            if (!Array.isArray(lista) || lista.length === 0) {
+                wrap.classList.add('hidden');
+                ul.innerHTML = '';
+                return;
+            }
+            ul.innerHTML = lista.slice().reverse().map(item => {
+                const alts = Array.isArray(item.alteracoes) ? item.alteracoes.join(' • ') : '';
+                const obs = item.observacao ? ` — <em>${item.observacao}</em>` : '';
+                return `<li class="border-b border-slate-800/60 pb-1 last:border-b-0"><strong class="text-slate-200">${item.data || ''}</strong>: ${alts}${obs}</li>`;
+            }).join('');
+            wrap.classList.remove('hidden');
         }
 
         function fecharModalEditarFaturaAnalytics() {
@@ -903,15 +944,19 @@
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-1">Situação da Fatura</label>
-                        <select id="an_ef_status" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-semibold outline-none">
+                        <select id="an_ef_status" onchange="atualizarLabelObservacaoAnalytics()" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-semibold outline-none">
                             <option value="fechada">Fechada (Confirmada)</option>
                             <option value="analise">Em Análise / Contestada</option>
                         </select>
+                        <p class="text-[10px] text-slate-400 mt-1 leading-snug">Após 5 dias como <strong>Fechada (Confirmada)</strong>, a edição é inativada (ajustes futuros vão na próxima fatura).</p>
                     </div>
                 </div>
                 <div>
-                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Observação / Motivo da Contestação</label>
-                    <input type="text" id="an_ef_observacao" placeholder="Ex: Divergência de bandeira ou data de leitura" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                    <div class="flex items-center justify-between mb-1">
+                        <label id="an_ef_obs_label" class="block text-[11px] font-semibold text-slate-400">Observação / Motivo da Contestação</label>
+                        <button type="button" onclick="document.getElementById('an_ef_observacao').value=''" class="text-[10px] text-slate-400 hover:text-white underline">Limpar nota</button>
+                    </div>
+                    <input type="text" id="an_ef_observacao" placeholder="Ex: Divergência de bandeira ou conclusão da conferência" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
                 </div>
                 <div class="space-y-1.5">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
@@ -976,6 +1021,10 @@
                         <label class="block text-[11px] font-semibold text-slate-400 mb-1">COFINS (%)</label>
                         <input type="number" step="0.01" id="an_ef_cofins" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
                     </div>
+                </div>
+                <div id="an_ef_hist_alteracoes_wrap" class="hidden p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+                    <span class="text-[11px] font-bold text-indigo-300 block"><i class="fa-solid fa-clock-rotate-left mr-1"></i> Histórico de Análise e Correções desta Fatura</span>
+                    <ul id="an_ef_hist_alteracoes_list" class="text-[10px] text-slate-300 space-y-1 max-h-28 overflow-y-auto"></ul>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400">
                     <i class="fa-solid fa-shield-halved text-indigo-400 mr-1"></i>

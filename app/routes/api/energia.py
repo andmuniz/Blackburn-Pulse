@@ -5,6 +5,7 @@ Todas as URLs, respostas JSON, queries SQL e regras de negócio são idênticas 
 """
 
 import sqlite3
+import html as html_lib
 import json
 import os
 import subprocess
@@ -26,6 +27,7 @@ from app.services.energia_service import (
     calcular_mes_referencia_ciclo_aberto,
     construir_comparativo_ciclos,
     parse_data_br,
+    calcular_bloqueio_edicao_fatura,
 )
 from app.services.auditoria_service import registrar_auditoria
 from app.services.mqtt_service import esp_telemetria, mqtt_client
@@ -375,6 +377,91 @@ def api_editar_icms(
     }
 
 
+@router.post("/api/config/tarifas")
+def save_config_tarifas(
+    bandeira_tipo: Optional[str] = Form("verde"),
+    tarifa: float = Form(...),
+    icms: Optional[float] = Form(18.0),
+    pis: float = Form(...),
+    cofins: float = Form(...),
+    cosip: float = Form(...),
+):
+    """Salva exclusivamente tarifas e tributos do ciclo atual, sem tocar na leitura inicial nem nos pulsos."""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('tarifa', ?)", (float(tarifa),))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('icms', ?)", (float(icms if icms is not None else 18.0),))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pis', ?)", (float(pis),))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('cofins', ?)", (float(cofins),))
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('cosip', ?)", (float(cosip),))
+
+        bandeira_tipo_limpa = (bandeira_tipo or "verde").strip().lower()
+        if bandeira_tipo_limpa not in BANDEIRAS_TABELA:
+            bandeira_tipo_limpa = "verde"
+        cursor.execute("INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('bandeira_tipo', ?)", (bandeira_tipo_limpa,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    registrar_auditoria(
+        "TARIFA",
+        "Alteração Independente de Tarifas e Tributos",
+        f"Bandeira: {bandeira_tipo_limpa} | Tarifa Base: R$ {tarifa:.4f} | PIS: {pis:.2f}% | COFINS: {cofins:.2f}% | COSIP: R$ {cosip:.2f} (Leitura do ciclo preservada)",
+        "INFO",
+        "Painel Web",
+    )
+    return {"status": "sucesso", "mensagem": "Tarifas e tributos atualizados com sucesso (leitura atual preservada)!"}
+
+
+@router.post("/api/config/ciclo")
+def save_config_ciclo(
+    dia_fechamento: float = Form(5.0),
+    data_inicio_ciclo: Optional[str] = Form(None),
+    leitura_inicial: Optional[float] = Form(None),
+    recalibrar_consumo: Optional[str] = Form("0"),
+):
+    """Salva datas do ciclo atual e, opcionalmente, a leitura inicial sem zerar pulsos acidentalmente."""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('dia_fechamento', ?)", (float(dia_fechamento),))
+        if data_inicio_ciclo and data_inicio_ciclo.strip():
+            cursor.execute("INSERT OR REPLACE INTO configuracoes_texto (chave, valor) VALUES ('data_inicio_ciclo', ?)", (data_inicio_ciclo.strip(),))
+
+        cursor.execute("SELECT valor FROM configuracoes WHERE chave='leitura_inicial'")
+        row_ant = cursor.fetchone()
+        leitura_antiga = float(row_ant[0]) if row_ant else 0.0
+        recalibrar = str(recalibrar_consumo or "0").strip() == "1"
+
+        if leitura_inicial is not None and (abs(round(leitura_antiga, 2) - round(float(leitura_inicial), 2)) > 0.009):
+            cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('leitura_inicial', ?)", (float(leitura_inicial),))
+
+        if recalibrar:
+            cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
+            row_last_p = cursor.fetchone()
+            ultimo_p = float(row_last_p[0]) if row_last_p else 0.0
+            cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (ultimo_p,))
+            l_ref = float(leitura_inicial) if leitura_inicial is not None else leitura_antiga
+            cursor.execute("INSERT INTO historico_consumo (timestamp, kwh) VALUES (datetime('now', 'localtime'), ?)", (l_ref,))
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    registrar_auditoria(
+        "CICLO",
+        "Atualização de Parâmetros do Ciclo",
+        f"Início: {data_inicio_ciclo or '-'} | Dia Fechamento: {dia_fechamento:g} | Recalibrar pulsos: {'Sim' if recalibrar else 'Não'}",
+        "AVISO" if recalibrar else "INFO",
+        "Painel Web",
+    )
+    return {
+        "status": "sucesso",
+        "mensagem": "Parâmetros do ciclo atualizados com sucesso!" + (" (Contagem reiniciada na leitura informada.)" if recalibrar else " (Consumo acumulado preservado.)"),
+    }
+
+
 @router.post("/api/config")
 
 def save_config(
@@ -395,7 +482,9 @@ def save_config(
 
     cofins: float = Form(...),
 
-    cosip: float = Form(...)
+    cosip: float = Form(...),
+
+    recalibrar_consumo: Optional[str] = Form("0"),
 
 ):
 
@@ -403,7 +492,7 @@ def save_config(
 
     cursor = conn.cursor()
 
-    # Verifica se a Leitura Inicial Física foi de fato alterada
+    # Verifica se a Leitura Inicial Física foi alterada (ignorando diferença de arredondamento de 2 casas)
 
     cursor.execute("SELECT valor FROM configuracoes WHERE chave='leitura_inicial'")
 
@@ -411,17 +500,17 @@ def save_config(
 
     leitura_antiga = row_ant[0] if row_ant else None
 
-    # Só recalibra o ponto zero dos pulsos se a leitura inicial física foi realmente modificada pelo usuário
+    if leitura_antiga is None or abs(round(float(leitura_antiga), 2) - round(float(leitura_inicial), 2)) > 0.009:
 
-    if leitura_antiga is None or abs(leitura_antiga - leitura_inicial) > 0.001:
+        cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (leitura_inicial,))
+
+    if str(recalibrar_consumo or "0").strip() == "1":
 
         cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")
 
         row_last_p = cursor.fetchone()
 
         ultimo_p = row_last_p[0] if row_last_p else 0.0
-
-        cursor.execute("UPDATE configuracoes SET valor=? WHERE chave='leitura_inicial'", (leitura_inicial,))
 
         cursor.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('pulsos_iniciais_ciclo', ?)", (ultimo_p,))
 
@@ -834,6 +923,7 @@ def get_faturas():
         det = json.loads(r[8]) if r[8] else {}
         dt_ini_p = parse_data_br(r[2])
         dt_fim_p = parse_data_br(r[3])
+        bloqueio = calcular_bloqueio_edicao_fatura(det, r[3])
 
         faturas.append({
 
@@ -860,6 +950,16 @@ def get_faturas():
             "status_fatura": det.get("status_fatura", "fechada"),
 
             "observacao": det.get("observacao", ""),
+
+            "edicao_bloqueada": bloqueio["edicao_bloqueada"],
+
+            "confirmada_em": bloqueio["confirmada_em"],
+
+            "bloqueia_em": bloqueio["bloqueia_em"],
+
+            "dias_restantes_edicao": bloqueio["dias_restantes_edicao"],
+
+            "motivo_bloqueio": bloqueio["motivo_bloqueio"],
 
             "is_mais_recente": (idx == 0),
 
@@ -976,6 +1076,7 @@ def fechar_fatura(
         custos["data_inicio_ciclo_iso"] = data_ini_dt.strftime("%Y-%m-%d")
         custos["data_fim_iso"] = dt_fim_dt.strftime("%Y-%m-%d")
         custos["status_fatura"] = "fechada"
+        custos["confirmada_em"] = agora.strftime("%Y-%m-%d %H:%M:%S")
         custos["observacao"] = ""
         custos["tarifas_snapshot"] = {
             "tarifa": float(config.get("tarifa", 0.79)),
@@ -1060,15 +1161,27 @@ def editar_fatura(
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT mes_referencia, leitura_final, detalhes_json FROM faturas_historico WHERE id = ?",
+            "SELECT mes_referencia, data_inicio, data_fim, leitura_inicial, leitura_final, consumo_kwh, valor_total, detalhes_json FROM faturas_historico WHERE id = ?",
             (fatura_id,),
         )
         row_old = cursor.fetchone()
         if not row_old:
             return {"status": "erro", "mensagem": "Fatura não encontrada."}
 
-        old_mes_ref, old_leitura_final, old_det_json = row_old
+        (
+            old_mes_ref,
+            old_data_inicio,
+            old_data_fim,
+            old_leitura_inicial,
+            old_leitura_final,
+            old_consumo_kwh,
+            old_valor_total,
+            old_det_json,
+        ) = row_old
         old_det = json.loads(old_det_json) if old_det_json else {}
+        bloqueio_atual = calcular_bloqueio_edicao_fatura(old_det, old_data_fim)
+        if bloqueio_atual["edicao_bloqueada"]:
+            return {"status": "erro", "mensagem": bloqueio_atual["motivo_bloqueio"]}
 
         mes_ref_limpo = mes_referencia.strip()
         cursor.execute(
@@ -1126,6 +1239,7 @@ def editar_fatura(
 
         custos = calcular_custo(cons_calc, cfg_fatura)
         status_limpo = "analise" if str(status_fatura).strip().lower() == "analise" else "fechada"
+        old_status = str(old_det.get("status_fatura", "fechada")).strip().lower()
         obs_limpa = str(observacao or "").strip()
 
         if "pulsos_iniciais_ciclo_anterior" in old_det:
@@ -1133,6 +1247,15 @@ def editar_fatura(
         custos["data_inicio_ciclo_iso"] = dt_ini_p.strftime("%Y-%m-%d") if dt_ini_p else old_det.get("data_inicio_ciclo_iso", "")
         custos["data_fim_iso"] = dt_fim_p.strftime("%Y-%m-%d") if dt_fim_p else old_det.get("data_fim_iso", "")
         custos["status_fatura"] = status_limpo
+        if status_limpo == "fechada":
+            if old_status != "fechada":
+                custos["confirmada_em"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            else:
+                custos["confirmada_em"] = (
+                    old_det.get("confirmada_em")
+                    or bloqueio_atual.get("confirmada_em")
+                    or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                )
         custos["observacao"] = obs_limpa
         custos["tarifas_snapshot"] = {
             "tarifa": float(cfg_fatura["tarifa"]),
@@ -1146,6 +1269,48 @@ def editar_fatura(
             "icms_faixa2_aliquota": float(cfg_fatura.get("icms_faixa2_aliquota", 12.0)),
             "icms_faixa3_aliquota": float(cfg_fatura.get("icms_faixa3_aliquota", 18.0)),
         }
+
+        mudancas = []
+        if old_status != status_limpo:
+            lbl_old = "Em Análise" if old_status == "analise" else "Fechada (Confirmada)"
+            lbl_new = "Em Análise" if status_limpo == "analise" else "Fechada (Confirmada)"
+            mudancas.append(f"Situação: {lbl_old} → {lbl_new}")
+        if str(old_mes_ref or "").strip() != mes_ref_limpo:
+            mudancas.append(f"Referência: {old_mes_ref} → {mes_ref_limpo}")
+        if str(old_data_inicio or "").strip() != data_inicio_br or str(old_data_fim or "").strip() != data_fim_br:
+            mudancas.append(f"Período: {old_data_inicio}..{old_data_fim} → {data_inicio_br}..{data_fim_br}")
+        if abs(float(old_leitura_inicial or 0.0) - float(leitura_inicial)) > 0.009 or abs(float(old_leitura_final or 0.0) - float(leitura_final)) > 0.009:
+            mudancas.append(f"Leituras: {float(old_leitura_inicial or 0.0):.2f}–{float(old_leitura_final or 0.0):.2f} → {float(leitura_inicial):.2f}–{float(leitura_final):.2f} kWh")
+        if abs(float(old_consumo_kwh or 0.0) - cons_calc) > 0.009:
+            mudancas.append(f"Consumo: {float(old_consumo_kwh or 0.0):.2f} → {cons_calc:.2f} kWh")
+
+        old_band = str(snap_ant.get("bandeira_tipo", old_det.get("bandeira_tipo", "verde"))).lower()
+        if old_band != cfg_fatura["bandeira_tipo"]:
+            mudancas.append(f"Bandeira: {old_band} → {cfg_fatura['bandeira_tipo']}")
+        old_tar = float(snap_ant.get("tarifa", old_det.get("tarifa", cfg_fatura["tarifa"])))
+        if abs(old_tar - float(tarifa)) > 0.00005:
+            mudancas.append(f"Tarifa: R$ {old_tar:.4f} → R$ {float(tarifa):.4f}")
+        old_pis = float(snap_ant.get("pis", old_det.get("pis_pct", cfg_fatura["pis"])))
+        if abs(old_pis - float(pis)) > 0.009:
+            mudancas.append(f"PIS: {old_pis:.2f}% → {float(pis):.2f}%")
+        old_cof = float(snap_ant.get("cofins", old_det.get("cofins_pct", cfg_fatura["cofins"])))
+        if abs(old_cof - float(cofins)) > 0.009:
+            mudancas.append(f"COFINS: {old_cof:.2f}% → {float(cofins):.2f}%")
+        old_cos = float(snap_ant.get("cosip", old_det.get("cosip", cfg_fatura["cosip"])))
+        if abs(old_cos - float(cosip)) > 0.009:
+            mudancas.append(f"COSIP: R$ {old_cos:.2f} → R$ {float(cosip):.2f}")
+        if abs(float(old_valor_total or 0.0) - float(custos["total"])) > 0.009:
+            mudancas.append(f"Total: R$ {float(old_valor_total or 0.0):.2f} → R$ {float(custos['total']):.2f}")
+
+        hist_alt = list(old_det.get("historico_alteracoes") or [])
+        hist_alt.append({
+            "data": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "status_anterior": old_status,
+            "status_novo": status_limpo,
+            "alteracoes": mudancas if mudancas else ["Conferência registrada"],
+            "observacao": obs_limpa,
+        })
+        custos["historico_alteracoes"] = hist_alt
 
         cursor.execute(
             """
@@ -1276,12 +1441,38 @@ def gerar_pdf(fatura_id: Optional[int] = None):
         if status_f == "analise":
             titulo_fatura = f"FATURA DE ENERGIA - REF. {mes_ref} (EM ANÁLISE / CONTESTADA)"
             mes_ref_badge = f"{mes_ref} (Em Análise)"
+            obs_html = f"<p style='font-size:11px;color:#b45309;background:#fef3c7;padding:6px 10px;border-radius:6px;margin:8px 0 0 0;'><b>Em Análise / Contestação:</b> {html_lib.escape(obs_f)}</p>" if obs_f else ""
         else:
             titulo_fatura = f"FATURA DE ENERGIA - REF. {mes_ref}"
             mes_ref_badge = f"{mes_ref} (Fechada)"
+            obs_html = f"<p style='font-size:11px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;padding:6px 10px;border-radius:6px;margin:8px 0 0 0;'><b>Nota / Resolução do Fechamento:</b> {html_lib.escape(obs_f)}</p>" if obs_f else ""
 
         periodo_ciclo_txt = f"{dt_ini} a {dt_fim}"
-        obs_html = f"<p style='font-size:11px;color:#b45309;background:#fef3c7;padding:6px 10px;border-radius:6px;margin:8px 0 0 0;'><b>Observação / Análise:</b> {obs_f}</p>" if obs_f else ""
+
+        hist_alteracoes = custos.get("historico_alteracoes") or []
+        if hist_alteracoes:
+            linhas_hist = []
+            for item in hist_alteracoes:
+                dt_h = html_lib.escape(str(item.get("data") or ""))
+                s_ant = "Em Análise" if item.get("status_anterior") == "analise" else "Fechada"
+                s_nov = "Em Análise" if item.get("status_novo") == "analise" else "Fechada"
+                trans_h = f"{s_ant} &rarr; {s_nov}" if s_ant != s_nov else s_nov
+                alt_lista = item.get("alteracoes") or []
+                alt_txt = html_lib.escape(" | ".join(str(a) for a in alt_lista)) if alt_lista else "-"
+                obs_item = str(item.get("observacao") or "").strip()
+                obs_item_html = f" &bull; <i>Obs.: {html_lib.escape(obs_item)}</i>" if obs_item else ""
+                linhas_hist.append(
+                    f"<tr><td style='white-space:nowrap;font-size:11px;color:#475569;'>{dt_h}</td>"
+                    f"<td style='white-space:nowrap;font-size:11px;font-weight:700;color:#0f172a;'>{trans_h}</td>"
+                    f"<td style='font-size:11px;color:#334155;'>{alt_txt}{obs_item_html}</td></tr>"
+                )
+            alteracoes_html = (
+                "<h3 style='margin-top:24px;font-size:14px;color:#0f172a;'>Histórico de Análise e Correções Realizadas</h3>"
+                "<table><thead><tr><th>Data / Hora</th><th>Situação</th><th>Itens Analisados e Alterados</th></tr></thead>"
+                f"<tbody>{''.join(linhas_hist)}</tbody></table>"
+            )
+        else:
+            alteracoes_html = ""
 
     else:
 
@@ -1308,8 +1499,13 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
         periodo_ciclo_txt = f"{dt_ini_ciclo.strftime('%d/%m/%Y')} até {agora_dt.strftime('%d/%m/%Y')} (Prev. fechamento: {dt_fech_prev.strftime('%d/%m/%Y')} • ciclo {dias_ciclo_prev}d)"
         obs_html = ""
+        alteracoes_html = ""
 
     conn.close()
+
+    snap_pdf = custos.get("tarifas_snapshot", {}) if isinstance(custos, dict) else {}
+    pis_pdf = float(custos.get("pis_pct") if custos.get("pis_pct") is not None else snap_pdf.get("pis", config.get("pis", 0.9)))
+    cofins_pdf = float(custos.get("cofins_pct") if custos.get("cofins_pct") is not None else snap_pdf.get("cofins", config.get("cofins", 4.2)))
 
     band_nome = custos.get("bandeira_nome", "Bandeira Verde")
     band_tarifa = custos.get("tarifa_bandeira", 0.0)
@@ -1398,11 +1594,11 @@ def gerar_pdf(fatura_id: Optional[int] = None):
 
             {linha_bandeira}
 
-            <tr><td>Base de Cálculo Tributária (Impostos "Por Dentro")</td><td>1 - ({custos.get('icms_pct', config.get('icms', 18.0)):.1f}% + {config.get('pis', 0.9):.2f}% + {config.get('cofins', 4.2):.2f}%)</td><td>R$ {custos.get('base_calc', 0.0):.2f}</td></tr>
+            <tr><td>Base de Cálculo Tributária (Impostos "Por Dentro")</td><td>1 - ({custos.get('icms_pct', config.get('icms', 18.0)):.1f}% + {pis_pdf:.2f}% + {cofins_pdf:.2f}%)</td><td>R$ {custos.get('base_calc', 0.0):.2f}</td></tr>
 
             <tr><td>ICMS Estadual</td><td>{custos.get('icms_pct', 18.0):.1f}% ({custos.get('icms_faixa', 'Padrão SP')})</td><td>R$ {custos.get('val_icms', 0.0):.2f}</td></tr>
 
-            <tr><td>PIS / COFINS Federal</td><td>{config.get('pis', 0.9):.2f}% + {config.get('cofins', 4.2):.2f}%</td><td>R$ {(custos.get('val_pis', 0.0) + custos.get('val_cofins', 0.0)):.2f}</td></tr>
+            <tr><td>PIS / COFINS Federal</td><td>{pis_pdf:.2f}% + {cofins_pdf:.2f}%</td><td>R$ {(custos.get('val_pis', 0.0) + custos.get('val_cofins', 0.0)):.2f}</td></tr>
 
             <tr><td>COSIP / CIP (Iluminação Pública)</td><td>Tarifa Fixa Municipal</td><td>R$ {custos.get('cosip', 0.0):.2f}</td></tr>
 
@@ -1411,6 +1607,8 @@ def gerar_pdf(fatura_id: Optional[int] = None):
           </tbody>
 
         </table>
+
+        {alteracoes_html}
 
         </div>
 

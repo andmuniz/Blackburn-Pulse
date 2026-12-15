@@ -5,6 +5,7 @@ e processamento/retomada contínua de leituras do medidor DDS238-4.
 """
 
 import calendar
+import math
 import sqlite3
 import time
 
@@ -171,6 +172,70 @@ def parse_data_br(data_str: Optional[str]) -> Optional[datetime]:
         except ValueError:
             continue
     return None
+
+
+DIAS_BLOQUEIO_EDICAO_FECHADA = 5
+
+
+def calcular_bloqueio_edicao_fatura(
+    detalhes: Optional[dict],
+    data_fim: Optional[str],
+    agora: Optional[datetime] = None,
+) -> dict:
+    """
+    Calcula se a edição de uma fatura fechada deve ficar bloqueada após 5 dias
+    a partir da confirmação como 'fechada'. Faturas 'analise' nunca bloqueiam.
+    """
+    agora = agora or datetime.now()
+    det = detalhes if isinstance(detalhes, dict) else {}
+    status_fatura = str(det.get("status_fatura", "fechada")).strip().lower()
+
+    if status_fatura == "analise":
+        return {
+            "edicao_bloqueada": False,
+            "confirmada_em": "",
+            "bloqueia_em": "",
+            "dias_restantes_edicao": None,
+            "motivo_bloqueio": "",
+        }
+
+    bruto_conf = det.get("confirmada_em")
+    usou_fallback_data = False
+    if not bruto_conf:
+        bruto_conf = det.get("data_fim_iso") or data_fim
+        usou_fallback_data = True
+
+    dt_conf = parse_data_br(bruto_conf)
+    if not dt_conf:
+        return {
+            "edicao_bloqueada": False,
+            "confirmada_em": "",
+            "bloqueia_em": "",
+            "dias_restantes_edicao": None,
+            "motivo_bloqueio": "",
+        }
+
+    if usou_fallback_data and len(str(bruto_conf).strip()) <= 10:
+        dt_conf = dt_conf.replace(hour=23, minute=59, second=59)
+
+    dt_limite = dt_conf + timedelta(days=DIAS_BLOQUEIO_EDICAO_FECHADA)
+    bloqueada = agora >= dt_limite
+    seg_rest = max(0.0, (dt_limite - agora).total_seconds())
+    dias_restantes = 0 if bloqueada else max(1, math.ceil(seg_rest / 86400.0))
+    motivo = (
+        f"Edição bloqueada após {DIAS_BLOQUEIO_EDICAO_FECHADA} dias da confirmação como Fechada. "
+        "Eventuais ajustes posteriores devem ser lançados na próxima fatura."
+        if bloqueada
+        else ""
+    )
+
+    return {
+        "edicao_bloqueada": bloqueada,
+        "confirmada_em": dt_conf.strftime("%Y-%m-%d %H:%M:%S"),
+        "bloqueia_em": dt_limite.strftime("%d/%m/%Y %H:%M"),
+        "dias_restantes_edicao": dias_restantes,
+        "motivo_bloqueio": motivo,
+    }
 
 
 def _janela_ciclo_por_data(dt: datetime, dia_fechamento: int) -> tuple[datetime, datetime]:
@@ -412,6 +477,10 @@ def calcular_custo(consumo_kwh: float, config: dict) -> dict:
         "icms_pct": icms_pct,
 
         "icms_faixa": icms_faixa,
+
+        "pis_pct": round(pis_pct, 2),
+
+        "cofins_pct": round(cofins_pct, 2),
         
         "bruto": round(bruto_total, 2),
 

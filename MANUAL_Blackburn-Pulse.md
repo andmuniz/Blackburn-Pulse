@@ -254,7 +254,7 @@ Armazena as faturas fechadas para auditoria permanente, edição histórica isol
 * `data_inicio`, `data_fim`: Intervalo real faturado (`DD/MM/YYYY`)
 * `leitura_inicial`, `leitura_final`: Faixa de medição
 * `consumo_kwh`, `valor_total`: Totais faturados
-* `detalhes_json`: Memória de cálculo detalhada (base tributária, impostos, bandeira, `tarifas_snapshot`, `data_inicio_ciclo_iso`, `data_fim_iso`, `status_fatura` (`"fechada"` ou `"analise"`) e `observacao`)
+* `detalhes_json`: Memória de cálculo detalhada (base tributária, impostos, bandeira, `tarifas_snapshot`, `data_inicio_ciclo_iso`, `data_fim_iso`, `status_fatura` (`"fechada"` ou `"analise"`), `confirmada_em` e `observacao`)
 
 ### Tabela: `auditoria_logs`
 
@@ -297,6 +297,7 @@ Se uma fatura já fechada precisar de revisão (mudança de data de fechamento p
 2. O modal de correção opera de forma **100% isolada** sobre a fatura selecionada no arquivo histórico (`faturas_historico`): **não altera** o ciclo em aberto hoje, a leitura inicial ao vivo nem os pulsos acumulados no ESP32. *(Por segurança contra alterações acidentais no agora, ações antigas como "Reabrir" e "Recuperar Consumo Anterior" foram removidas.)*
 3. Caso altere **Data Início** ou **Data Fechamento**, clique em **"Buscar Leituras do Período"** para consultar automaticamente no banco SQLite os registros mais próximos do novo intervalo e preencher as leituras inicial e final sem precisar buscá-las manualmente.
 4. Ajuste tarifa, COSIP, PIS, COFINS, bandeira ou faixas de ICMS. Se a conta estiver contestada, mude o status para **"Em Análise"** e registre o motivo em **Observação** — a marcação aparecerá na tabela, no Analytics e no **PDF Oficial** (junto ao Mês de Referência e Período do Ciclo).
+5. **Bloqueio automático após 5 dias confirmada:** Quando a fatura está com situação **"Fechada (Confirmada)"** (seja no fechamento inicial ou após sair de *"Em Análise"*), o sistema inicia uma contagem de **5 dias** para revisão. Passado esse prazo, o botão **Corrigir** fica **inativo** (com ícone de cadeado e bloqueio no servidor), evitando alterações tardias; caso surja alguma nova divergência depois desse prazo, o ajuste deve ser lançado na próxima fatura. *(Faturas mantidas em **"Em Análise"** permanecem liberadas para edição até serem confirmadas como Fechada.)*
 
 > [!NOTE]
 > Em caso de falha física ou troca do cartão Micro SD do ESP32, a sincronização e restauração de pulsos continuam disponíveis na tela de **Auditoria** (**"Sincronizar SD"** e **"Recuperar para SD"**).

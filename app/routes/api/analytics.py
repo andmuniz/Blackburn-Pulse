@@ -18,6 +18,7 @@ from app.services.energia_service import (
     construir_comparativo_ciclos,
     parse_data_br,
     chave_ordenacao_mes_ref,
+    calcular_bloqueio_edicao_fatura,
 )
 
 router = APIRouter()
@@ -308,6 +309,7 @@ def _executar_analytics_dados(
         det = json.loads(f[8]) if f[8] else {}
         dt_f_ini = parse_data_br(f[2])
         dt_f_fim = parse_data_br(f[3])
+        bloqueio = calcular_bloqueio_edicao_fatura(det, f[3])
         tabela_faturas.append({
             "id": f[0],
             "tipo": "fechada",
@@ -327,6 +329,11 @@ def _executar_analytics_dados(
             "bandeira_nome": det.get("bandeira_nome", "Bandeira Verde"),
             "status_fatura": det.get("status_fatura", "fechada"),
             "observacao": det.get("observacao", ""),
+            "edicao_bloqueada": bloqueio["edicao_bloqueada"],
+            "confirmada_em": bloqueio["confirmada_em"],
+            "bloqueia_em": bloqueio["bloqueia_em"],
+            "dias_restantes_edicao": bloqueio["dias_restantes_edicao"],
+            "motivo_bloqueio": bloqueio["motivo_bloqueio"],
             "is_mais_recente": (f[0] == ultimo_fatura_id),
             "detalhes": det,
             "pdf_url": f"/gerar-pdf?fatura_id={f[0]}"

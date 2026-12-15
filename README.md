@@ -160,11 +160,11 @@ Energia/
 │   │   ├── auditoria_service.py  # registrar_auditoria()
 │   │   └── mqtt_service.py       # Telemetria MQTT em tempo real
 │   └── routes/
-│       ├── pages.py              # 6 rotas HTML
+│       ├── pages.py              # 7 rotas HTML / PWA
 │       └── api/
-│           ├── energia.py        # 14 endpoints (dados, faturas, PDF, config)
-│           ├── analytics.py      # Curvas, perfis, comparativos
-│           └── auditoria.py      # Logs, backup SD, restauração
+│           ├── energia.py        # 15 endpoints (dados, fechamento seguro, edição isolada, PDF, config)
+│           ├── analytics.py      # Curvas, perfis, comparativos de ciclos
+│           └── auditoria.py      # Logs, backup SD, restauração de hardware
 │
 ├── esp32/esp32.ino               # Firmware C++ completo do ESP32
 └── historico_energia/            # Backups diários do MicroSD (gerado)

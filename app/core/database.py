@@ -15,11 +15,26 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DB_PATH = BASE_DIR / "banco_energia.db"
 
 
+def get_db_connection() -> sqlite3.Connection:
+    """Abre conexão SQLite com busy_timeout elevado e suporte a acesso concorrente (MQTT + API)."""
+    conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
+    conn.execute("PRAGMA busy_timeout=30000;")
+    conn.execute("PRAGMA temp_store=MEMORY;")
+    return conn
+
+
 def init_db():
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
 
     cursor = conn.cursor()
+
+    # Ativa modo WAL (leituras nunca bloqueiam gravações MQTT e vice-versa)
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL;")
+        cursor.execute("PRAGMA synchronous=NORMAL;")
+    except Exception:
+        pass
 
     
 
@@ -169,6 +184,10 @@ def init_db():
     if cursor.fetchone()[0] == 0:
 
         cursor.execute("INSERT INTO historico_consumo (timestamp, kwh) VALUES (datetime('now', 'localtime'), ?)", (defaults["leitura_inicial"],))
+
+    # Índices para acelerar filtros de analytics e histórico sem travar leitura
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_historico_timestamp ON historico_consumo(timestamp)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_auditoria_timestamp ON auditoria_logs(timestamp)")
 
     conn.commit()
 

@@ -10,7 +10,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Query
 
-from app.core.database import DB_PATH
+from app.core.database import get_db_connection
 from app.services.auditoria_service import registrar_auditoria
 from app.services.mqtt_service import esp_telemetria
 
@@ -28,7 +28,7 @@ def get_auditoria(
     limite: int = Query(30),
     exportar: int = Query(0)
 ):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cursor = conn.cursor()
 
     cat_str = str(categoria).strip().upper() if categoria and isinstance(categoria, str) else None
@@ -197,7 +197,7 @@ def api_status_backup_sd():
 @router.post("/api/backup-sd/restaurar-esp32")
 def api_restaurar_esp32_sd(pulsos: Optional[int] = Query(None)):
     """Restaura a contagem de pulsos consolidada no banco de dados SQLite de volta para o ESP32 e cartão SD."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cursor = conn.cursor()
     if pulsos is None:
         cursor.execute("SELECT valor FROM configuracoes WHERE chave='ultimo_pulsos_esp'")

@@ -63,7 +63,8 @@ def obter_ip_esp32_dinamico(db_path: Path = DB_PATH) -> str:
     # 2. Tenta ler o último IP vivo registrado pelo Heartbeat MQTT no banco
     if db_path.exists():
         try:
-            conn = sqlite3.connect(db_path)
+            conn = sqlite3.connect(db_path, timeout=30.0)
+            conn.execute("PRAGMA busy_timeout=30000;")
             cursor = conn.cursor()
             cursor.execute("""
                 SELECT detalhes FROM auditoria_logs 
@@ -152,7 +153,8 @@ def registrar_log_auditoria(categoria: str, acao: str, detalhes: str, nivel: str
     try:
         if not DB_PATH.exists():
             return
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        conn.execute("PRAGMA busy_timeout=30000;")
         cursor = conn.cursor()
         agora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute("""

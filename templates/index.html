@@ -65,7 +65,9 @@
         // Registro do Service Worker para suporte a PWA (Instalar no Celular)
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js').catch(() => { });
+                navigator.serviceWorker.register('/sw.js').then(reg => {
+                    reg.update();
+                }).catch(() => { });
             });
         }
     </script>
@@ -110,11 +112,12 @@
     </style>
 
     <!-- PWA Progressive Web App Manifest -->
-    <link rel="manifest" href="/manifest.json">
+    <link rel="manifest" href="/manifest.json?v={{ asset_v() }}">
     <meta name="theme-color" content="#0b0f19">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="/static/icon-192.svg">
+    <link rel="icon" type="image/svg+xml" href="/static/icon-192.svg?v={{ asset_v() }}">
+    <link rel="apple-touch-icon" href="/static/icon-192.svg?v={{ asset_v() }}">
 </head>
 
 <body
@@ -258,6 +261,29 @@
 
         </div>
 
+        <!-- Banner de Lembrete quando a Data Prevista de Fechamento é atingida -->
+
+        <div id="fechamento-pendente-banner"
+            class="hidden bg-amber-500/10 border border-amber-500/30 text-amber-200 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm no-print">
+
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-base flex-shrink-0">
+                    <i class="fa-solid fa-calendar-check"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-xs sm:text-sm text-white">Data Prevista de Fechamento do Ciclo Atingida</h3>
+                    <p id="fechamento-pendente-texto" class="text-[11px] sm:text-xs text-amber-300/80">Confira a leitura oficial da concessionária antes de encerrar o ciclo.</p>
+                </div>
+            </div>
+
+            <button type="button" onclick="abrirModalFecharCiclo()"
+                class="shrink-0 inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+                <span>Conferir e Fechar Ciclo</span>
+            </button>
+
+        </div>
+
         <!-- Top Header & Fast Actions -->
 
         <div
@@ -278,7 +304,7 @@
 
             <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
 
-                <button onclick="fecharFaturaAtual()"
+                <button onclick="abrirModalFecharCiclo()"
                     class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl text-xs font-semibold shadow-lg shadow-emerald-600/20 transition-all">
 
                     <i class="fa-solid fa-file-invoice-dollar"></i>
@@ -395,10 +421,13 @@
 
                             </div>
 
-                            <div class="flex items-center justify-between mt-1 text-[11px]">
+                            <div class="flex items-center justify-between mt-1 text-[11px] flex-wrap gap-1">
 
                                 <span class="text-slate-400">Início: <span id="data-inicio-ciclo"
-                                        class="text-emerald-400">-</span></span>
+                                        class="text-emerald-400">-</span>
+                                    <span id="mes-ref-ciclo"
+                                        class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/25 text-[10px]">Ref. --/----</span>
+                                </span>
 
                                 <button type="button" onclick="sincronizarZerarCiclo()"
                                     class="text-emerald-400 hover:text-emerald-300 font-semibold underline ml-2">Zerar
@@ -577,9 +606,11 @@
 
                 <h3 class="text-2xl font-black mt-1 text-purple-300" id="kpi-projection-cost">R$ 0,00</h3>
 
-                <div class="flex items-center mt-2 text-xs text-slate-400 font-medium">
+                <div class="flex items-center justify-between mt-2 text-xs text-slate-400 font-medium gap-1 flex-wrap">
 
                     <span>Média: <span id="kpi-average" class="font-bold text-slate-300 ml-1">0 kWh/dia</span></span>
+
+                    <span id="kpi-ciclo-dias" class="text-[10px] text-purple-400/90 font-semibold">ciclo --d</span>
 
                 </div>
 
@@ -611,7 +642,7 @@
 
                 <div class="flex flex-wrap items-center gap-2">
 
-                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-1 flex items-center">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-1 flex flex-wrap items-center gap-0.5">
 
                         <button onclick="selecionarPeriodo('diario')" id="btn-period-diario"
                             class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white transition-all">Hoje
@@ -621,13 +652,17 @@
                             class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Últimos
                             7 Dias</button>
 
+                        <button onclick="selecionarPeriodo('ciclo')" id="btn-period-ciclo"
+                            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Ciclo
+                            Atual</button>
+
                         <button onclick="selecionarPeriodo('mensal')" id="btn-period-mensal"
                             class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Últimos
                             30 Dias</button>
 
                         <button onclick="selecionarPeriodo('anual')" id="btn-period-anual"
-                            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Mês
-                            a Mês</button>
+                            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">Por
+                            Ciclo (12m)</button>
 
                     </div>
 
@@ -723,7 +758,7 @@
 
                             <th class="py-3 px-4 font-semibold">Valor Total (R$)</th>
 
-                            <th class="py-3 px-4 font-semibold text-right">PDF</th>
+                            <th class="py-3 px-4 font-semibold text-right">Ações</th>
 
                         </tr>
 
@@ -761,19 +796,11 @@
 
                     </h2>
 
-                    <p class="text-xs text-slate-400">Configure a leitura inicial física do relógio e as alíquotas da
-                        sua fatura.</p>
+                    <p class="text-xs text-slate-400">Altere tarifas/impostos de forma independente dos dados de abertura e leitura do ciclo.</p>
 
                 </div>
 
                 <div class="flex items-center gap-2">
-
-                    <button type="button" onclick="restaurarCicloAnterior()"
-                        class="text-xs text-amber-400 hover:text-amber-300 font-semibold px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-colors">
-
-                        <i class="fa-solid fa-clock-rotate-left mr-1"></i> Recuperar Consumo Anterior
-
-                    </button>
 
                     <button onclick="resetarDados()"
                         class="text-xs text-rose-400 hover:text-rose-300 font-semibold px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 transition-colors">
@@ -786,7 +813,7 @@
 
             </div>
 
-            <form id="config-form" class="space-y-4">
+            <form id="form-tarifas" class="space-y-4">
 
                 <!-- Bandeira Tarifária -->
 
@@ -867,37 +894,14 @@
                         antes dos impostos "por dentro".</p>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+
                     <div>
-                        <label class="block text-xs font-semibold text-slate-400 mb-1">Leitura Inicial Física
-                            (kWh)</label>
-                        <input type="number" step="0.01" id="leitura_inicial" name="leitura_inicial" required
-                            class="w-full bg-slate-950 border border-slate-800 text-white p-2.5 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                        <span class="text-[11px] text-slate-500">Valor do relógio no início do ciclo</span>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-400 mb-1">Data de Início da Fatura</label>
-                        <input type="date" id="data_inicio_ciclo_input" name="data_inicio_ciclo"
-                            class="w-full bg-slate-950 border border-slate-800 text-white p-2.5 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                        <span class="text-[11px] text-slate-500">Data em que iniciou o ciclo da conta</span>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-400 mb-1">Dia Previsto Fechamento</label>
-                        <input type="number" min="1" max="31" id="dia_fechamento" name="dia_fechamento" required
-                            class="w-full bg-slate-950 border border-slate-800 text-white p-2.5 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                        <span class="text-[11px] text-slate-500">Dia previsto de corte (ex: 5)</span>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-400 mb-1">Tarifa Base sem Impostos
-                            (R$/kWh)</label>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Tarifa Base (R$/kWh)</label>
                         <input type="number" step="0.0001" id="tarifa" name="tarifa" required
                             class="w-full bg-slate-950 border border-slate-800 text-white p-2.5 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                        <span class="text-[11px] text-slate-500">A tarifa da Enel SP (modalidade residencial
-                            convencional B1) está em R$ 0,7894 por kWh (sem impostos)</span>
+                        <span class="text-[11px] text-slate-500">Enel SP B1 sem impostos</span>
                     </div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-400 mb-1">
@@ -954,13 +958,59 @@
 
                 </div>
 
-                <button type="submit"
-                    class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/20 transition-all">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <span class="text-[11px] text-slate-400">
+                        <i class="fa-solid fa-shield-halved text-emerald-400 mr-1"></i>
+                        Salva apenas bandeira, tarifa e tributos — <strong>nunca altera</strong> leitura inicial, datas nem zera o ciclo atual.
+                    </span>
+                    <button type="submit"
+                        class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-5 rounded-xl shadow-lg shadow-emerald-600/20 transition-all text-sm">
+                        <i class="fa-solid fa-floppy-disk mr-1.5"></i> Salvar Tarifas e Tributos
+                    </button>
+                </div>
 
-                    Salvar Alterações
+            </form>
 
-                </button>
+            <!-- Bloco Independente: Parâmetros de Abertura & Corte do Ciclo Atual -->
+            <form id="form-ciclo-config" class="mt-6 pt-5 border-t border-slate-800 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-calendar-days text-cyan-400"></i> Parâmetros do Ciclo Atual (Abertura, Leitura Inicial e Corte)
+                    </h3>
+                    <span class="text-[11px] text-slate-400">Independente das tarifas — preserva o consumo acumulado</span>
+                </div>
 
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Leitura Inicial Física (kWh)</label>
+                        <input type="number" step="0.01" id="leitura_inicial" name="leitura_inicial" required
+                            class="w-full bg-slate-950 border border-slate-800 text-white p-2.5 rounded-xl focus:ring-2 focus:ring-cyan-500 outline-none">
+                        <span class="text-[11px] text-slate-500">Valor do relógio no início do ciclo</span>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Data de Início da Fatura</label>
+                        <input type="date" id="data_inicio_ciclo_input" name="data_inicio_ciclo"
+                            class="w-full bg-slate-950 border border-slate-800 text-white p-2.5 rounded-xl focus:ring-2 focus:ring-cyan-500 outline-none">
+                        <span class="text-[11px] text-slate-500">Data em que iniciou o ciclo da conta</span>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Dia Previsto Fechamento</label>
+                        <input type="number" min="1" max="31" id="dia_fechamento" name="dia_fechamento" required
+                            class="w-full bg-slate-950 border border-slate-800 text-white p-2.5 rounded-xl focus:ring-2 focus:ring-cyan-500 outline-none">
+                        <span class="text-[11px] text-slate-500">Dia previsto de corte (ex: 2 ou 5)</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <label class="inline-flex items-center gap-2 text-xs text-amber-300/90 cursor-pointer select-none">
+                        <input type="checkbox" id="recalibrar_consumo_chk" class="rounded border-slate-600 text-amber-500 focus:ring-amber-500">
+                        <span>Reiniciar contagem de consumo em 0,00 kWh a partir desta leitura inicial</span>
+                    </label>
+                    <button type="submit"
+                        class="shrink-0 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 font-bold py-2.5 px-5 rounded-xl transition-all text-sm">
+                        <i class="fa-solid fa-calendar-check mr-1.5"></i> Salvar Parâmetros do Ciclo
+                    </button>
+                </div>
             </form>
 
         </div>
@@ -1060,6 +1110,248 @@
                         <button type="submit"
                             class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 transition-all">
                             <i class="fa-solid fa-check mr-1"></i> Salvar Alíquotas
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal de Confirmação Segura de Fechamento de Ciclo -->
+        <div id="modal-fechar-ciclo"
+            class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl relative space-y-4 max-h-[92vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                            <i class="fa-solid fa-triangle-exclamation text-sm"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-white">Confirmar Fechamento do Ciclo</h3>
+                            <p class="text-[11px] text-slate-400">Confira os dados antes de encerrar e arquivar a fatura</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="fecharModalFecharCiclo()"
+                        class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-all">
+                        <i class="fa-solid fa-xmark text-base"></i>
+                    </button>
+                </div>
+
+                <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-200 space-y-1">
+                    <p class="font-bold flex items-center gap-1.5 text-amber-300">
+                        <i class="fa-solid fa-shield-halved"></i> Aviso Importante
+                    </p>
+                    <p class="text-[11px] text-amber-200/85">
+                        Ao fechar o ciclo, a fatura será arquivada e a contagem atual voltará para <strong>0,00 kWh</strong> a partir da leitura final informada. Caso haja divergência posterior de data, leitura, tarifa ou bandeira, você poderá <strong>Corrigir</strong> ou marcar a fatura como <strong>Em Análise</strong> no histórico de forma isolada, sem afetar o ciclo atual.
+                    </p>
+                </div>
+
+                <form id="form-fechar-ciclo" onsubmit="confirmarFechamentoCiclo(event)" class="space-y-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Mês de Referência</label>
+                            <input type="text" id="fc_mes_ref" required placeholder="MM/AAAA"
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Início</label>
+                            <input type="date" id="fc_data_ini" required
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Fechamento</label>
+                            <input type="date" id="fc_data_fim" required
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Inicial (kWh)</label>
+                            <input type="number" step="0.01" id="fc_leitura_ini" readonly
+                                class="w-full bg-slate-950/60 border border-slate-800 text-slate-400 p-2 rounded-lg text-xs font-mono outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Final (kWh)</label>
+                            <input type="number" step="0.01" id="fc_leitura_fim" required oninput="atualizarPreviewFechamento()"
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Consumo do Ciclo</span>
+                            <span id="fc_consumo_preview" class="text-base font-black text-white font-mono">0,00 kWh</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Valor Estimado (c/ impostos)</span>
+                            <span id="fc_total_preview" class="text-base font-black text-emerald-400">R$ 0,00</span>
+                        </div>
+                    </div>
+
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer select-none">
+                        <input type="checkbox" id="chk-confirmar-fechamento" onchange="toggleBotaoFechamento()"
+                            class="mt-0.5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500">
+                        <span class="text-xs text-slate-300">Confirmo que conferi o período, a referência e as leituras e desejo encerrar o ciclo atual.</span>
+                    </label>
+
+                    <div class="flex items-center justify-end gap-2.5 pt-1">
+                        <button type="button" onclick="fecharModalFecharCiclo()"
+                            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all">
+                            Cancelar
+                        </button>
+                        <button type="submit" id="btn-confirmar-fechamento" disabled
+                            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-lg shadow-emerald-600/20 transition-all">
+                            <i class="fa-solid fa-lock mr-1"></i> Confirmar e Fechar Ciclo
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal de Correção / Análise de Fatura Fechada -->
+        <div id="modal-editar-fatura"
+            class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-slate-900 border border-slate-800 w-full max-w-xl rounded-2xl p-6 shadow-2xl relative space-y-4 max-h-[92vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                            <i class="fa-solid fa-pen-to-square text-sm"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-white">Corrigir Fatura / Marcar em Análise</h3>
+                            <p class="text-[11px] text-slate-400">Ajuste datas de fechamento, leituras, tarifas, bandeira ou conteste valores</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="fecharModalEditarFatura()"
+                        class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-all">
+                        <i class="fa-solid fa-xmark text-base"></i>
+                    </button>
+                </div>
+
+                <form id="form-editar-fatura" onsubmit="salvarEdicaoFatura(event)" class="space-y-3.5">
+                    <input type="hidden" id="ef_id">
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Mês de Referência</label>
+                            <input type="text" id="ef_mes_ref" required
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Situação da Fatura</label>
+                            <select id="ef_status" onchange="atualizarLabelObservacaoModal('ef')"
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-indigo-500 outline-none">
+                                <option value="fechada">Fechada (Confirmada)</option>
+                                <option value="analise">Em Análise / Contestada</option>
+                            </select>
+                            <p class="text-[10px] text-slate-400 mt-1 leading-snug">Após 5 dias como <strong>Fechada (Confirmada)</strong>, a edição é inativada (ajustes futuros vão na próxima fatura).</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label id="ef_obs_label" class="block text-[11px] font-semibold text-slate-400">Observação / Motivo da Contestação ou Ajuste</label>
+                            <button type="button" onclick="document.getElementById('ef_observacao').value=''" class="text-[10px] text-slate-400 hover:text-white underline">Limpar nota</button>
+                        </div>
+                        <input type="text" id="ef_observacao" placeholder="Ex: Divergência de bandeira ou conclusão da conferência (Protocolo #...)"
+                            class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Início do Ciclo</label>
+                                <input type="date" id="ef_data_ini" required
+                                    class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data de Fechamento</label>
+                                <input type="date" id="ef_data_fim" required
+                                    class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                            </div>
+                            <button type="button" id="btn_ef_puxar_hist" onclick="puxarLeiturasPeriodoModal()"
+                                title="Consulta as medições gravadas pelo ESP32 entre as datas selecionadas e preenche automaticamente a Leitura Inicial e Final."
+                                class="w-full px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-all">
+                                <i class="fa-solid fa-database mr-1"></i> Buscar Leituras do Período
+                            </button>
+                        </div>
+                        <p class="text-[10px] text-slate-400 leading-snug">
+                            <i class="fa-solid fa-circle-info text-cyan-400/80 mr-1"></i>
+                            Se a concessionária alterou as datas do ciclo, ajuste os dias acima e clique em <strong>Buscar Leituras do Período</strong> para preencher automaticamente os valores do medidor gravados nesse intervalo.
+                        </p>
+                        <div id="ef_hist_feedback" class="hidden text-[11px] px-2.5 py-1.5 rounded-lg border"></div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Inicial (kWh)</label>
+                            <input type="number" step="0.01" id="ef_leitura_ini" required oninput="atualizarConsumoEdicaoPreview()"
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Final (kWh)</label>
+                            <input type="number" step="0.01" id="ef_leitura_fim" required oninput="atualizarConsumoEdicaoPreview()"
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Consumo Calculado</label>
+                            <input type="text" id="ef_consumo_preview" readonly
+                                class="w-full bg-slate-950/60 border border-slate-800 text-emerald-400 font-bold p-2 rounded-lg text-xs font-mono outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                        <div class="col-span-2 sm:col-span-1">
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Bandeira</label>
+                            <select id="ef_bandeira"
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                                <option value="verde">Verde</option>
+                                <option value="amarela">Amarela</option>
+                                <option value="vermelha1">Vermelha 1</option>
+                                <option value="vermelha2">Vermelha 2</option>
+                                <option value="escassez">Escassez</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Tarifa (R$)</label>
+                            <input type="number" step="0.0001" id="ef_tarifa" required
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">COSIP (R$)</label>
+                            <input type="number" step="0.01" id="ef_cosip" required
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">PIS (%)</label>
+                            <input type="number" step="0.01" id="ef_pis" required
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">COFINS (%)</label>
+                            <input type="number" step="0.01" id="ef_cofins" required
+                                class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                        </div>
+                    </div>
+
+                    <div id="ef_hist_alteracoes_wrap" class="hidden p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+                        <span class="text-[11px] font-bold text-indigo-300 block"><i class="fa-solid fa-clock-rotate-left mr-1"></i> Histórico de Análise e Correções desta Fatura</span>
+                        <ul id="ef_hist_alteracoes_list" class="text-[10px] text-slate-300 space-y-1 max-h-28 overflow-y-auto"></ul>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400">
+                        <i class="fa-solid fa-shield-halved text-indigo-400 mr-1"></i>
+                        Esta correção é <strong>100% isolada</strong>: altera apenas esta fatura arquivada (e seus relatórios/PDF), sem interferir na leitura atual do medidor nem no ciclo em aberto.
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2.5 pt-1">
+                        <button type="button" onclick="fecharModalEditarFatura()"
+                            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all">
+                            Cancelar
+                        </button>
+                        <button type="submit"
+                            class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/20 transition-all">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> Recalcular e Salvar
                         </button>
                     </div>
                 </form>
@@ -1391,6 +1683,20 @@
                 const res = await fetch('/api/dados');
 
                 const data = await res.json();
+                window.dadosDashboardAtuais = data;
+
+                const fechBanner = document.getElementById('fechamento-pendente-banner');
+                const fechTexto = document.getElementById('fechamento-pendente-texto');
+                if (fechBanner) {
+                    if (data.fechamento_pendente) {
+                        fechBanner.classList.remove('hidden');
+                        if (fechTexto) {
+                            fechTexto.innerText = `Data prevista de fechamento atingida (${data.data_fechamento_prevista || '-'} • Ref. ${data.mes_referencia_ciclo || '-'}). Confira a leitura e feche o ciclo quando a concessionária realizar a leitura.`;
+                        }
+                    } else {
+                        fechBanner.classList.add('hidden');
+                    }
+                }
 
                 currentData = data;
 
@@ -1403,6 +1709,13 @@
                 document.getElementById('data-hora').innerText = data.data_hora;
 
                 document.getElementById('data-inicio-ciclo').innerText = data.data_inicio_ciclo;
+
+                if (data.mes_referencia_ciclo) {
+                    window.mesRefCicloAtual = data.mes_referencia_ciclo;
+                    window.dataInicioCicloAtual = data.data_inicio_ciclo;
+                    const mesRefEl = document.getElementById('mes-ref-ciclo');
+                    if (mesRefEl) mesRefEl.innerText = `Ref. ${data.mes_referencia_ciclo}`;
+                }
 
                 document.getElementById('dias-decorridos').innerText = data.dias_decorridos;
 
@@ -1433,6 +1746,14 @@
                 document.getElementById('kpi-peak').innerText = `${data.pico_demanda.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kW`;
 
                 document.getElementById('kpi-average').innerText = `${data.media_diaria.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh/dia`;
+
+                const cicloDiasEl = document.getElementById('kpi-ciclo-dias');
+                if (cicloDiasEl && data.dias_ciclo_previsto) {
+                    const projKwh = (data.projecao_kwh !== undefined && data.projecao_kwh !== null)
+                        ? `~${data.projecao_kwh.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kWh • `
+                        : '';
+                    cicloDiasEl.innerText = `${projKwh}ciclo ${data.dias_ciclo_previsto}d`;
+                }
 
                 document.getElementById('kpi-projection-cost').innerText = `R$ ${data.projecao_custo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
 
@@ -1532,7 +1853,11 @@
 
                         const el = document.getElementById(k);
 
-                        if (el) el.value = data.config[k];
+                        if (el) {
+                            el.value = (k === 'leitura_inicial' && data.config[k] !== undefined && data.config[k] !== null)
+                                ? Number(data.config[k]).toFixed(2)
+                                : data.config[k];
+                        }
 
                     }
 
@@ -1670,6 +1995,7 @@
                 const res = await fetch('/api/faturas');
 
                 const faturas = await res.json();
+                window.faturasFechadasLista = faturas;
 
                 const tbody = document.getElementById('tabela-faturas');
 
@@ -1681,35 +2007,49 @@
 
                 }
 
-                tbody.innerHTML = faturas.map(f => `
+                tbody.innerHTML = faturas.map(f => {
+                    const isAnalise = f.status_fatura === 'analise';
+                    const isBloqueada = Boolean(f.edicao_bloqueada);
+                    const statusBadge = isAnalise
+                        ? `<span title="${(f.observacao || 'Em análise / contestação').replace(/"/g, '&quot;')}" class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">Em Análise</span>`
+                        : `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`;
 
+                    const tooltipEditar = isBloqueada
+                        ? (f.motivo_bloqueio || 'Edição inativada após 5 dias da confirmação como Fechada. Caso ainda haja correção, faça na próxima fatura.')
+                        : (isAnalise
+                            ? 'Corrigir datas, tarifas, bandeira ou confirmar fechamento (Em Análise — edição liberada)'
+                            : `Corrigir fatura (${f.dias_restantes_edicao || 5} dia(s) restante(s) — bloqueia em ${f.bloqueia_em || '5 dias'})`);
+
+                    const btnCorrigir = isBloqueada
+                        ? `<button type="button" disabled title="${tooltipEditar.replace(/"/g, '&quot;')}" class="inline-flex items-center gap-1 bg-slate-800/70 text-slate-500 px-2 py-1 rounded-lg text-[11px] font-semibold border border-slate-700/60 opacity-45 cursor-not-allowed"><i class="fa-solid fa-lock"></i> Corrigir</button>`
+                        : `<button type="button" onclick="abrirModalEditarFatura(${f.id})" title="${tooltipEditar.replace(/"/g, '&quot;')}" class="inline-flex items-center gap-1 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-indigo-500/30"><i class="fa-solid fa-pen-to-square"></i> Corrigir</button>`;
+
+                    return `
                     <tr class="hover:bg-slate-800/40 transition-colors">
 
-                        <td class="py-3 px-4 font-bold text-emerald-400">${f.mes_referencia}</td>
+                        <td class="py-3 px-4 font-bold text-emerald-400 whitespace-nowrap">${f.mes_referencia}${statusBadge}</td>
 
-                        <td class="py-3 px-4 text-slate-300">${f.data_inicio} até ${f.data_fim}</td>
+                        <td class="py-3 px-4 text-slate-300 whitespace-nowrap">${f.data_inicio} até ${f.data_fim}</td>
 
-                        <td class="py-3 px-4 font-mono">${f.leitura_inicial.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh</td>
+                        <td class="py-3 px-4 font-mono">${Number(f.leitura_inicial || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh</td>
 
-                        <td class="py-3 px-4 font-mono font-semibold text-white">${f.leitura_final.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh</td>
+                        <td class="py-3 px-4 font-mono font-semibold text-white">${Number(f.leitura_final || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh</td>
 
-                        <td class="py-3 px-4 font-bold text-white">${f.consumo_kwh.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh</td>
+                        <td class="py-3 px-4 font-bold text-white">${Number(f.consumo_kwh || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh</td>
 
-                        <td class="py-3 px-4 font-bold text-emerald-400">R$ ${f.valor_total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-3 px-4 font-bold text-emerald-400">R$ ${Number(f.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
 
-                        <td class="py-3 px-4 text-right">
-
-                            <a href="/gerar-pdf/${f.id}" target="_blank" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-slate-700">
-
-                                <i class="fa-solid fa-file-pdf"></i> Ver Fatura
-
-                            </a>
-
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                ${btnCorrigir}
+                                <a href="/gerar-pdf/${f.id}" target="_blank" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-slate-700">
+                                    <i class="fa-solid fa-file-pdf"></i> PDF
+                                </a>
+                            </div>
                         </td>
 
-                    </tr>
-
-                `).join('');
+                    </tr>`;
+                }).join('');
 
             } catch (e) {
 
@@ -1719,30 +2059,220 @@
 
         }
 
-        async function fecharFaturaAtual() {
+        function abrirModalFecharCiclo() {
+            const d = window.dadosDashboardAtuais;
+            if (!d) {
+                alert("Aguarde o carregamento dos dados atuais antes de fechar o ciclo.");
+                return;
+            }
+            const hojeIso = new Date().toISOString().slice(0, 10);
+            document.getElementById('fc_mes_ref').value = d.mes_referencia_ciclo || '';
+            document.getElementById('fc_data_ini').value = d.data_inicio_ciclo_iso || hojeIso;
+            document.getElementById('fc_data_fim').value = hojeIso;
+            document.getElementById('fc_leitura_ini').value = Number(d.leitura_inicial || 0).toFixed(2);
+            document.getElementById('fc_leitura_fim').value = Number(d.kwh_atual || 0).toFixed(2);
+            document.getElementById('chk-confirmar-fechamento').checked = false;
+            document.getElementById('btn-confirmar-fechamento').disabled = true;
+            atualizarPreviewFechamento();
+            document.getElementById('modal-fechar-ciclo').classList.remove('hidden');
+        }
 
-            if (!confirm("Deseja fechar o ciclo atual e arquivar esta fatura no histórico?\nA leitura atual se tornará a nova leitura inicial para o próximo mês.")) return;
+        function fecharModalFecharCiclo() {
+            document.getElementById('modal-fechar-ciclo').classList.add('hidden');
+        }
+
+        function toggleBotaoFechamento() {
+            const chk = document.getElementById('chk-confirmar-fechamento');
+            document.getElementById('btn-confirmar-fechamento').disabled = !chk.checked;
+        }
+
+        function atualizarPreviewFechamento() {
+            const lIni = parseFloat(document.getElementById('fc_leitura_ini').value) || 0;
+            const lFim = parseFloat(document.getElementById('fc_leitura_fim').value) || 0;
+            const cons = Math.max(0, lFim - lIni);
+            document.getElementById('fc_consumo_preview').innerText = `${cons.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWh`;
+
+            const d = window.dadosDashboardAtuais;
+            if (d && Math.abs(cons - Number(d.consumo_ciclo || 0)) < 0.05) {
+                document.getElementById('fc_total_preview').innerText = `R$ ${Number(d.custo_mes || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+            } else {
+                document.getElementById('fc_total_preview').innerText = "Calculado ao confirmar";
+            }
+        }
+
+        async function confirmarFechamentoCiclo(event) {
+            event.preventDefault();
+            const fd = new FormData();
+            fd.append('mes_referencia', document.getElementById('fc_mes_ref').value.trim());
+            fd.append('data_inicio', document.getElementById('fc_data_ini').value);
+            fd.append('data_fim', document.getElementById('fc_data_fim').value);
+            fd.append('leitura_final', document.getElementById('fc_leitura_fim').value);
 
             try {
-
-                const res = await fetch('/api/faturas/fechar', { method: 'POST' });
-
+                const res = await fetch('/api/faturas/fechar', { method: 'POST', body: fd });
                 const json = await res.json();
-
+                fecharModalFecharCiclo();
                 alert(json.mensagem);
-
                 await atualizarDados();
-
                 await carregarFaturas();
-
                 await carregarGrafico(periodoAtual);
-
             } catch (e) {
-
                 alert("Erro ao fechar fatura: " + e);
-
             }
+        }
 
+        function abrirModalEditarFatura(faturaId) {
+            const lista = window.faturasFechadasLista || [];
+            const f = lista.find(item => item.id === faturaId);
+            if (!f) return;
+            if (f.edicao_bloqueada) {
+                alert(f.motivo_bloqueio || 'Edição inativada após 5 dias da confirmação como Fechada.');
+                return;
+            }
+            const det = f.detalhes || {};
+            const snap = det.tarifas_snapshot || {};
+            const dCfg = (window.dadosDashboardAtuais && window.dadosDashboardAtuais.config) ? window.dadosDashboardAtuais.config : {};
+
+            document.getElementById('ef_id').value = f.id;
+            document.getElementById('ef_mes_ref').value = f.mes_referencia || '';
+            document.getElementById('ef_status').value = f.status_fatura || 'fechada';
+            document.getElementById('ef_observacao').value = f.observacao || '';
+            document.getElementById('ef_data_ini').value = f.data_inicio_iso || '';
+            document.getElementById('ef_data_fim').value = f.data_fim_iso || '';
+            document.getElementById('ef_leitura_ini').value = Number(f.leitura_inicial || 0).toFixed(2);
+            document.getElementById('ef_leitura_fim').value = Number(f.leitura_final || 0).toFixed(2);
+            document.getElementById('ef_bandeira').value = snap.bandeira_tipo || det.bandeira_tipo || 'verde';
+            document.getElementById('ef_tarifa').value = snap.tarifa ?? det.tarifa ?? dCfg.tarifa ?? 0.79;
+            document.getElementById('ef_cosip').value = snap.cosip ?? det.cosip ?? dCfg.cosip ?? 12.50;
+            document.getElementById('ef_pis').value = snap.pis ?? dCfg.pis ?? 0.9;
+            document.getElementById('ef_cofins').value = snap.cofins ?? dCfg.cofins ?? 4.2;
+
+            const fb = document.getElementById('ef_hist_feedback');
+            if (fb) fb.className = 'hidden text-[11px] px-2.5 py-1.5 rounded-lg border';
+
+            atualizarLabelObservacaoModal('ef');
+            renderizarHistoricoAlteracoesModal('ef', det.historico_alteracoes);
+            atualizarConsumoEdicaoPreview();
+            document.getElementById('modal-editar-fatura').classList.remove('hidden');
+        }
+
+        function atualizarLabelObservacaoModal(prefix) {
+            const stEl = document.getElementById(`${prefix}_status`);
+            const lblEl = document.getElementById(`${prefix}_obs_label`);
+            if (!stEl || !lblEl) return;
+            lblEl.innerText = stEl.value === 'analise'
+                ? 'Motivo da Contestação / Análise'
+                : 'Nota / Resolução do Fechamento (opcional — limpe se era rascunho de análise)';
+        }
+
+        function renderizarHistoricoAlteracoesModal(prefix, lista) {
+            const wrap = document.getElementById(`${prefix}_hist_alteracoes_wrap`);
+            const ul = document.getElementById(`${prefix}_hist_alteracoes_list`);
+            if (!wrap || !ul) return;
+            if (!Array.isArray(lista) || lista.length === 0) {
+                wrap.classList.add('hidden');
+                ul.innerHTML = '';
+                return;
+            }
+            ul.innerHTML = lista.slice().reverse().map(item => {
+                const alts = Array.isArray(item.alteracoes) ? item.alteracoes.join(' • ') : '';
+                const obs = item.observacao ? ` — <em>${item.observacao}</em>` : '';
+                return `<li class="border-b border-slate-800/60 pb-1 last:border-b-0"><strong class="text-slate-200">${item.data || ''}</strong>: ${alts}${obs}</li>`;
+            }).join('');
+            wrap.classList.remove('hidden');
+        }
+
+        function fecharModalEditarFatura() {
+            document.getElementById('modal-editar-fatura').classList.add('hidden');
+        }
+
+        function atualizarConsumoEdicaoPreview() {
+            const li = parseFloat(document.getElementById('ef_leitura_ini').value) || 0;
+            const lf = parseFloat(document.getElementById('ef_leitura_fim').value) || 0;
+            document.getElementById('ef_consumo_preview').value = `${Math.max(0, lf - li).toFixed(2)} kWh`;
+        }
+
+        async function puxarLeiturasPeriodoModal() {
+            const di = document.getElementById('ef_data_ini').value;
+            const df = document.getElementById('ef_data_fim').value;
+            const fb = document.getElementById('ef_hist_feedback');
+            const btn = document.getElementById('btn_ef_puxar_hist');
+            if (!di || !df) {
+                if (fb) {
+                    fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300';
+                    fb.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> Selecione a Data Início e a Data de Fechamento primeiro.';
+                }
+                return;
+            }
+            if (btn) btn.disabled = true;
+            if (fb) {
+                fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300';
+                fb.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Consultando leituras gravadas no banco para este período...';
+            }
+            try {
+                const res = await fetch(`/api/faturas/leituras-periodo?data_inicio=${di}&data_fim=${df}`);
+                const json = await res.json();
+                if (json.encontrado) {
+                    const antIni = parseFloat(document.getElementById('ef_leitura_ini').value) || 0;
+                    const antFim = parseFloat(document.getElementById('ef_leitura_fim').value) || 0;
+                    const novIni = Number(json.leitura_inicial);
+                    const novFim = Number(json.leitura_final);
+                    document.getElementById('ef_leitura_ini').value = novIni.toFixed(2);
+                    document.getElementById('ef_leitura_fim').value = novFim.toFixed(2);
+                    atualizarConsumoEdicaoPreview();
+                    const mudou = Math.abs(antIni - novIni) > 0.009 || Math.abs(antFim - novFim) > 0.009;
+                    if (fb) {
+                        fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+                        fb.innerHTML = mudou
+                            ? `<i class="fa-solid fa-circle-check mr-1"></i> Leituras atualizadas pelo histórico (${json.registros} medições: <strong>${novIni.toFixed(2)}</strong> → <strong>${novFim.toFixed(2)} kWh</strong>).`
+                            : `<i class="fa-solid fa-circle-check mr-1"></i> Histórico consultado (${json.registros} medições): os campos já estão com os valores exatos do período (<strong>${novIni.toFixed(2)}</strong> → <strong>${novFim.toFixed(2)} kWh</strong>).`;
+                    }
+                } else {
+                    if (fb) {
+                        fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300';
+                        fb.innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1"></i> Nenhuma medição encontrada no histórico do banco para o intervalo selecionado.';
+                    }
+                }
+            } catch (e) {
+                if (fb) {
+                    fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300';
+                    fb.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1"></i> Erro ao consultar histórico: ${e}`;
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function salvarEdicaoFatura(event) {
+            event.preventDefault();
+            const id = document.getElementById('ef_id').value;
+            const fd = new FormData();
+            fd.append('mes_referencia', document.getElementById('ef_mes_ref').value);
+            fd.append('status_fatura', document.getElementById('ef_status').value);
+            fd.append('observacao', document.getElementById('ef_observacao').value);
+            fd.append('data_inicio', document.getElementById('ef_data_ini').value);
+            fd.append('data_fim', document.getElementById('ef_data_fim').value);
+            fd.append('leitura_inicial', document.getElementById('ef_leitura_ini').value);
+            fd.append('leitura_final', document.getElementById('ef_leitura_fim').value);
+            fd.append('bandeira_tipo', document.getElementById('ef_bandeira').value);
+            fd.append('tarifa', document.getElementById('ef_tarifa').value);
+            fd.append('cosip', document.getElementById('ef_cosip').value);
+            fd.append('pis', document.getElementById('ef_pis').value);
+            fd.append('cofins', document.getElementById('ef_cofins').value);
+
+            try {
+                const res = await fetch(`/api/faturas/${id}/editar`, { method: 'POST', body: fd });
+                const json = await res.json();
+                alert(json.mensagem);
+                if (json.status === 'sucesso') {
+                    fecharModalEditarFatura();
+                    await atualizarDados();
+                    await carregarFaturas();
+                    await carregarGrafico(periodoAtual);
+                }
+            } catch (e) {
+                alert("Erro ao salvar correção: " + e);
+            }
         }
 
         async function carregarGrafico(tipo = 'diario', dataInicio = null, dataFim = null) {
@@ -1901,7 +2431,7 @@
 
             periodoAtual = periodo;
 
-            ['diario', 'semanal', 'mensal', 'anual'].forEach(p => {
+            ['diario', 'semanal', 'ciclo', 'mensal', 'anual'].forEach(p => {
 
                 const btn = document.getElementById(`btn-period-${p}`);
 
@@ -1939,22 +2469,50 @@
 
             }
 
+            periodoAtual = 'custom';
+
+            ['diario', 'semanal', 'ciclo', 'mensal', 'anual'].forEach(p => {
+                const btn = document.getElementById(`btn-period-${p}`);
+                if (btn) btn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all';
+            });
+
             carregarGrafico('custom', dtIni, dtFim);
 
         }
 
-        document.getElementById('config-form').onsubmit = async (e) => {
-
+        document.getElementById('form-tarifas').onsubmit = async (e) => {
             e.preventDefault();
-
             const formData = new FormData(e.target);
+            try {
+                const res = await fetch('/api/config/tarifas', { method: 'POST', body: formData });
+                const json = await res.json();
+                await atualizarDados();
+                await carregarGrafico(periodoAtual);
+                alert(json.mensagem || "Tarifas atualizadas sem alterar a leitura do ciclo atual!");
+            } catch (err) {
+                alert("Erro ao salvar tarifas: " + err);
+            }
+        };
 
-            await fetch('/api/config', { method: 'POST', body: formData });
-
-            atualizarDados();
-
-            carregarGrafico(periodoAtual);
-
+        document.getElementById('form-ciclo-config').onsubmit = async (e) => {
+            e.preventDefault();
+            const recalibrarChk = document.getElementById('recalibrar_consumo_chk');
+            const recalibrar = recalibrarChk && recalibrarChk.checked;
+            if (recalibrar && !confirm("ATENÇÃO: Você marcou para reiniciar a contagem do ciclo em 0,00 kWh a partir desta leitura inicial. Deseja continuar?")) {
+                return;
+            }
+            const formData = new FormData(e.target);
+            formData.append('recalibrar_consumo', recalibrar ? '1' : '0');
+            try {
+                const res = await fetch('/api/config/ciclo', { method: 'POST', body: formData });
+                const json = await res.json();
+                if (recalibrarChk) recalibrarChk.checked = false;
+                await atualizarDados();
+                await carregarGrafico(periodoAtual);
+                alert(json.mensagem || "Parâmetros do ciclo atualizados!");
+            } catch (err) {
+                alert("Erro ao salvar parâmetros do ciclo: " + err);
+            }
         };
 
         function togglePassVisibility() {
@@ -2083,30 +2641,6 @@
 
         */
 
-        async function restaurarCicloAnterior() {
-
-            if (!confirm("Deseja recuperar o consumo acumulado gravado no histórico antes do zeramento acidental?")) return;
-
-            try {
-
-                const res = await fetch('/api/restaurar-ciclo', { method: 'POST' });
-
-                const json = await res.json();
-
-                alert(json.mensagem);
-
-                await atualizarDados();
-
-                await carregarGrafico(periodoAtual);
-
-            } catch (e) {
-
-                alert("Erro ao recuperar: " + e);
-
-            }
-
-        }
-
         async function sincronizarZerarCiclo() {
 
             if (!confirm("Deseja iniciar a contagem do ciclo a partir deste momento (0,00 kWh)?\nA Leitura Inicial Física será mantida.")) return;
@@ -2167,7 +2701,9 @@
         // Registro do Service Worker para suporte a PWA (Instalar no Celular)
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js').catch(() => { });
+                navigator.serviceWorker.register('/sw.js').then(reg => {
+                    reg.update();
+                }).catch(() => { });
             });
         }
     </script>

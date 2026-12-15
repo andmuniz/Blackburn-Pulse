@@ -43,54 +43,55 @@
         }
     </style>
     <!-- PWA Manifest & Mobile Icons -->
-    <link rel="manifest" href="/manifest.json">
+    <link rel="manifest" href="/manifest.json?v={{ asset_v() }}">
     <meta name="theme-color" content="#0b0f19">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="/static/icon-192.svg">
+    <link rel="icon" type="image/svg+xml" href="/static/icon-192.svg?v={{ asset_v() }}">
+    <link rel="apple-touch-icon" href="/static/icon-192.svg?v={{ asset_v() }}">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-purple-500 selection:text-white pb-12">
 
     <!-- Top Navigation Header -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full pt-6">
-        <header class="flex flex-col xl:flex-row items-start xl:items-center justify-between pb-6 border-b border-slate-800/80 gap-4">
+        <header class="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-6 border-b border-slate-800/80 gap-4">
             
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
                 <a href="/" class="shrink-0 group" title="Voltar ao Painel Principal">
-                    <img src="/static/logoblack.svg" alt="Blackburn-Pulse" class="h-11 sm:h-13 md:h-14 w-auto hidden dark:block logo-theme-dark transition-transform group-hover:scale-105">
-                    <img src="/static/logowhite.svg" alt="Blackburn-Pulse" class="h-11 sm:h-13 md:h-14 w-auto block dark:hidden logo-theme-light transition-transform group-hover:scale-105">
+                    <img src="/static/logoblack.svg" alt="Blackburn-Pulse" class="h-10 sm:h-12 w-auto hidden dark:block logo-theme-dark transition-transform group-hover:scale-105">
+                    <img src="/static/logowhite.svg" alt="Blackburn-Pulse" class="h-10 sm:h-12 w-auto block dark:hidden logo-theme-light transition-transform group-hover:scale-105">
                 </a>
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-2">
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-black tracking-wider uppercase bg-purple-500/10 text-purple-400 border border-purple-500/20 font-bold">Analytics & Relatórios</span>
                     </div>
-                    <p class="text-xs text-slate-400 mt-0.5">Diagnóstico avançado de consumo, perfil horário das 24 horas, picos e consolidado de faturas</p>
+                    <p class="text-xs text-slate-400 mt-0.5 max-w-md">Diagnóstico avançado de consumo, perfil horário das 24h, picos e consolidado de faturas</p>
                 </div>
             </div>
 
-            <!-- Botões de Ação do Topo (100% Linear em Linha Única) -->
-            <div class="flex items-center flex-nowrap gap-2 overflow-x-auto max-w-full no-print py-0.5">
-                <a href="/" class="shrink-0 inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition-all hover:border-slate-700 shadow-sm" title="Voltar ao Painel">
+            <!-- Botões de Ação do Topo -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 no-print">
+                <a href="/" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all hover:border-slate-700 shadow-sm whitespace-nowrap" title="Voltar ao Painel">
                     <i class="fa-solid fa-arrow-left text-slate-400"></i>
                     <span>Voltar</span>
                 </a>
-                <a href="/manual" class="shrink-0 inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition-all hover:border-cyan-500/30 shadow-sm" title="Manual do Usuário">
+                <a href="/manual" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-800 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all hover:border-cyan-500/30 shadow-sm whitespace-nowrap" title="Manual do Usuário">
                     <i class="fa-solid fa-book-open text-cyan-400"></i>
                     <span>Manual</span>
                 </a>
-                <a href="/auditoria" class="shrink-0 inline-flex items-center gap-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition-all hover:border-indigo-400 shadow-sm" title="Auditorias e Logs do Sistema">
+                <a href="/auditoria" class="inline-flex items-center gap-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all hover:border-indigo-400 shadow-sm whitespace-nowrap" title="Auditorias e Logs do Sistema">
                     <i class="fa-solid fa-clipboard-list text-indigo-400"></i>
                     <span>Auditoria</span>
                 </a>
-                <button onclick="exportarCSV()" class="shrink-0 inline-flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm" title="Baixar dados em planilha CSV / Excel">
+                <button onclick="exportarCSV()" class="inline-flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all shadow-sm whitespace-nowrap" title="Baixar dados em planilha CSV / Excel">
                     <i class="fa-solid fa-file-excel text-emerald-400"></i>
                     <span>Exportar</span>
                 </button>
-                <button onclick="window.print()" class="shrink-0 inline-flex items-center gap-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm" title="Imprimir Relatório">
+                <button onclick="window.print()" class="inline-flex items-center gap-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all shadow-sm whitespace-nowrap" title="Imprimir Relatório">
                     <i class="fa-solid fa-print text-purple-400"></i>
                     <span>Imprimir</span>
                 </button>
-                <button id="themeToggle" class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors border border-slate-800 shadow-sm" title="Alternar Tema Claro / Escuro">
+                <button id="themeToggle" class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors border border-slate-800 shadow-sm shrink-0" title="Alternar Tema Claro / Escuro">
                     <i class="fa-solid fa-moon dark:hidden text-amber-400 text-xs sm:text-sm"></i>
                     <i class="fa-solid fa-sun hidden dark:block text-amber-300 text-xs sm:text-sm"></i>
                 </button>
@@ -99,22 +100,24 @@
 
         <!-- Barra de Filtros de Período -->
         <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-sm no-print mt-6">
-            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+            <div class="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
                 
                 <!-- Pílulas de Seleção Rápida -->
                 <div class="flex flex-wrap items-center gap-2" id="periodos-container">
                     <span class="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1.5">
                         <i class="fa-solid fa-calendar-days text-purple-400"></i> Período:
                     </span>
+                    <button onclick="mudarPeriodo('ciclo_atual')" id="btn-p-ciclo_atual" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-500/50 bg-purple-600/20 text-purple-300 shadow-sm transition-all">Ciclo Atual</button>
+                    <button onclick="mudarPeriodo('ciclo_anterior')" id="btn-p-ciclo_anterior" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Ciclo Anterior</button>
                     <button onclick="mudarPeriodo('24h')" id="btn-p-24h" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Hoje (24h)</button>
                     <button onclick="mudarPeriodo('7d')" id="btn-p-7d" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Últimos 7 Dias</button>
-                    <button onclick="mudarPeriodo('30d')" id="btn-p-30d" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-500/50 bg-purple-600/20 text-purple-300 shadow-sm transition-all">Últimos 30 Dias</button>
-                    <button onclick="mudarPeriodo('mes_atual')" id="btn-p-mes_atual" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Mês Atual</button>
-                    <button onclick="mudarPeriodo('ano')" id="btn-p-ano" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Ano Completo</button>
+                    <button onclick="mudarPeriodo('30d')" id="btn-p-30d" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Últimos 30 Dias</button>
+                    <button onclick="mudarPeriodo('mes_atual')" id="btn-p-mes_atual" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Mês Calendário</button>
+                    <button onclick="mudarPeriodo('ano')" id="btn-p-ano" class="btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all">Por Ciclos (12m)</button>
                 </div>
 
                 <!-- Filtro por Intervalo de Datas -->
-                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto">
                     <span class="text-xs text-slate-400 font-medium">De:</span>
                     <input type="date" id="filtro-data-inicio" class="bg-slate-950 border border-slate-800 text-white text-xs px-2.5 py-1.5 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none">
                     <span class="text-xs text-slate-400 font-medium">Até:</span>
@@ -123,6 +126,13 @@
                         <i class="fa-solid fa-filter mr-1"></i> Filtrar
                     </button>
                 </div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span class="flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-info text-purple-400"></i>
+                    <span>Referência em exibição: <strong id="badge-periodo-ativo" class="text-slate-200">Carregando ciclo...</strong></span>
+                </span>
+                <span class="text-slate-500">Faturas consideram o mês predominante do ciclo de medição</span>
             </div>
         </section>
 
@@ -224,15 +234,15 @@
                 </div>
             </div>
 
-            <!-- Gráfico 4: Histórico Comparativo Mensal -->
+            <!-- Gráfico 4: Histórico Comparativo por Ciclo -->
             <div class="bg-slate-900/80 border border-slate-800 p-5 rounded-2xl shadow-sm print-card">
                 <div class="flex items-center justify-between mb-4">
                     <div>
                         <h2 class="text-sm font-bold text-white flex items-center gap-2">
                             <i class="fa-solid fa-chart-column text-cyan-400"></i>
-                            <span>Comparativo Mês a Mês (Histórico 12 Meses)</span>
+                            <span>Comparativo por Ciclo de Fatura (Últimos 12 Ciclos)</span>
                         </h2>
-                        <p class="text-[11px] text-slate-400">Sazonalidade e evolução do consumo e custo ao longo do ano</p>
+                        <p class="text-[11px] text-slate-400">Consumo e valor faturado por mês de referência do ciclo (faturas fechadas + ciclo em aberto)</p>
                     </div>
                 </div>
                 <div class="h-64 sm:h-72 w-full">
@@ -289,7 +299,7 @@
 
     <!-- Scripts da Aplicação Analytics -->
     <script>
-        let periodoAtual = '30d';
+        let periodoAtual = 'ciclo_atual';
         let chartEvolucao = null;
         let chartPerfilHorario = null;
         let chartDiasSemana = null;
@@ -333,18 +343,10 @@
         aplicarTema(localStorage.getItem('blackburn_theme') || 'dark');
 
         document.addEventListener('DOMContentLoaded', () => {
-            const hoje = new Date();
-            const dia30Atras = new Date();
-            dia30Atras.setDate(hoje.getDate() - 30);
-            
-            document.getElementById('filtro-data-fim').value = hoje.toISOString().slice(0, 10);
-            document.getElementById('filtro-data-inicio').value = dia30Atras.toISOString().slice(0, 10);
-            
-            carregarAnalytics('30d');
+            carregarAnalytics('ciclo_atual');
         });
 
-        function mudarPeriodo(p) {
-            periodoAtual = p;
+        function destacarBotaoPeriodo(p) {
             document.querySelectorAll('.btn-periodo').forEach(btn => {
                 btn.className = "btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all";
             });
@@ -352,6 +354,11 @@
             if (ativo) {
                 ativo.className = "btn-periodo px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-500/50 bg-purple-600/20 text-purple-300 shadow-sm transition-all";
             }
+        }
+
+        function mudarPeriodo(p) {
+            periodoAtual = p;
+            destacarBotaoPeriodo(p);
             carregarAnalytics(p);
         }
 
@@ -363,21 +370,50 @@
                 return;
             }
             periodoAtual = 'custom';
-            document.querySelectorAll('.btn-periodo').forEach(btn => {
-                btn.className = "btn-periodo px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800 transition-all";
-            });
+            destacarBotaoPeriodo(null);
             carregarAnalytics('custom', ini, fim);
         }
 
-        async function carregarAnalytics(periodo = '30d', dataIni = '', dataFim = '') {
+        function filtrarPorFatura(faturaId) {
+            if (!faturaId) {
+                mudarPeriodo('ciclo_atual');
+                return;
+            }
+            periodoAtual = 'fatura';
+            destacarBotaoPeriodo(null);
+            carregarAnalytics('fatura', '', '', faturaId);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function carregarAnalytics(periodo = 'ciclo_atual', dataIni = '', dataFim = '', faturaId = null, tentativa = 0) {
             try {
                 let url = `/api/analytics/dados?periodo=${periodo}`;
                 if (periodo === 'custom' && dataIni && dataFim) {
                     url += `&data_inicio=${dataIni}&data_fim=${dataFim}`;
+                } else if (periodo === 'fatura' && faturaId) {
+                    url += `&fatura_id=${faturaId}`;
                 }
                 const res = await fetch(url);
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
                 const data = await res.json();
                 dadosAtuais = data;
+
+                if (data.ciclo_info) {
+                    const badgePeriodo = document.getElementById('badge-periodo-ativo');
+                    if (badgePeriodo && data.ciclo_info.periodo_descricao) {
+                        badgePeriodo.innerText = data.ciclo_info.periodo_descricao;
+                    }
+                    const btnCiclo = document.getElementById('btn-p-ciclo_atual');
+                    if (btnCiclo && data.ciclo_info.mes_referencia) {
+                        btnCiclo.innerText = `Ciclo Atual (${data.ciclo_info.mes_referencia})`;
+                    }
+                    const inpIni = document.getElementById('filtro-data-inicio');
+                    const inpFim = document.getElementById('filtro-data-fim');
+                    if (inpIni && data.ciclo_info.filtro_inicio_iso) inpIni.value = data.ciclo_info.filtro_inicio_iso;
+                    if (inpFim && data.ciclo_info.filtro_fim_iso) inpFim.value = data.ciclo_info.filtro_fim_iso;
+                }
 
                 atualizarKPIs(data.kpis);
                 renderizarGraficoEvolucao(data.grafico_tempo);
@@ -387,17 +423,28 @@
                 renderizarTabelaFaturas(data.faturas);
             } catch (e) {
                 console.error("Erro ao carregar dados do analytics:", e);
+                if (tentativa < 1) {
+                    setTimeout(() => carregarAnalytics(periodo, dataIni, dataFim, faturaId, tentativa + 1), 1200);
+                    return;
+                }
+                const badgePeriodo = document.getElementById('badge-periodo-ativo');
+                if (badgePeriodo) badgePeriodo.innerText = "Falha ao carregar dados — tente atualizar";
+                const tbody = document.getElementById('tabela-faturas-body');
+                if (tbody) {
+                    tbody.innerHTML = `<tr><td colspan="12" class="p-6 text-center text-rose-400">Erro ao carregar dados analíticos (${e.message}). Clique em um filtro acima para tentar novamente.</td></tr>`;
+                }
             }
         }
 
         function atualizarKPIs(kpis) {
             if (!kpis) return;
-            document.getElementById('kpi-consumo').innerText = `${kpis.consumo_total_kwh.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh`;
-            document.getElementById('kpi-custo').innerText = `R$ ${kpis.custo_total_rs.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-            document.getElementById('kpi-pico-hora').innerText = kpis.pico_hora;
-            document.getElementById('kpi-dia-semana').innerText = kpis.dia_semana_pico;
-            document.getElementById('kpi-media-diaria').innerText = `${kpis.media_diaria_kwh.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh/dia`;
-            document.getElementById('kpi-media-custo').innerText = `R$ ${kpis.media_diaria_rs.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / dia`;
+            const n = v => Number(v || 0);
+            document.getElementById('kpi-consumo').innerText = `${n(kpis.consumo_total_kwh).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh`;
+            document.getElementById('kpi-custo').innerText = `R$ ${n(kpis.custo_total_rs).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+            document.getElementById('kpi-pico-hora').innerText = kpis.pico_hora || 'Sem pico registrado';
+            document.getElementById('kpi-dia-semana').innerText = kpis.dia_semana_pico || 'Sem registro';
+            document.getElementById('kpi-media-diaria').innerText = `${n(kpis.media_diaria_kwh).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWh/dia`;
+            document.getElementById('kpi-media-custo').innerText = `R$ ${n(kpis.media_diaria_rs).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / dia`;
             
             const badgeIcms = document.getElementById('badge-icms-status');
             if (badgeIcms) {
@@ -642,9 +689,25 @@
             badgeTotal.innerText = `${faturas.length} faturas registradas`;
             tbody.innerHTML = faturas.map(f => {
                 const isAberto = f.tipo === "aberto";
+                const isAnalise = !isAberto && f.status_fatura === "analise";
                 const tag = isAberto
                     ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 animate-pulse">Em Aberto</span>`
-                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`;
+                    : (isAnalise
+                        ? `<span title="${(f.observacao || 'Em análise / contestação').replace(/"/g, '&quot;')}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">Em Análise</span>`
+                        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Fechada</span>`);
+
+                const isBloqueada = !isAberto && Boolean(f.edicao_bloqueada);
+                const tooltipEditar = isBloqueada
+                    ? (f.motivo_bloqueio || 'Edição inativada após 5 dias da confirmação como Fechada. Caso ainda haja correção, faça na próxima fatura.')
+                    : (isAnalise
+                        ? 'Corrigir datas, tarifas, bandeira ou confirmar fechamento (Em Análise — edição liberada)'
+                        : `Corrigir fatura (${f.dias_restantes_edicao || 5} dia(s) restante(s) — bloqueia em ${f.bloqueia_em || '5 dias'})`);
+
+                const btnEditar = !isAberto
+                    ? (isBloqueada
+                        ? `<button type="button" disabled title="${tooltipEditar.replace(/"/g, '&quot;')}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-slate-800/70 text-slate-500 border border-slate-700/60 opacity-45 cursor-not-allowed"><i class="fa-solid fa-lock"></i></button>`
+                        : `<button type="button" onclick="abrirModalEditarFaturaAnalytics(${f.id})" title="${tooltipEditar.replace(/"/g, '&quot;')}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all shadow-sm"><i class="fa-solid fa-pen-to-square"></i></button>`)
+                    : '';
 
                 return `
                     <tr class="hover:bg-slate-800/40 transition-colors ${isAberto ? 'bg-emerald-950/10' : ''}">
@@ -655,19 +718,25 @@
                             </div>
                         </td>
                         <td class="p-3 text-slate-400 whitespace-nowrap">${f.periodo}</td>
-                        <td class="p-3 text-right text-slate-300 font-mono">${f.leitura_inicial.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300 font-mono">${f.leitura_final.toFixed(2)}</td>
-                        <td class="p-3 text-right font-bold text-white font-mono">${f.consumo_kwh.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.bruto_energia.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.bruto_bandeira.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.icms.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.pis_cofins.toFixed(2)}</td>
-                        <td class="p-3 text-right text-slate-300">R$ ${f.cosip.toFixed(2)}</td>
-                        <td class="p-3 text-right font-black text-emerald-400 text-sm">R$ ${f.valor_total.toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300 font-mono">${Number(f.leitura_inicial || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300 font-mono">${Number(f.leitura_final || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right font-bold text-white font-mono">${Number(f.consumo_kwh || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.bruto_energia || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.bruto_bandeira || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.icms || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.pis_cofins || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right text-slate-300">R$ ${Number(f.cosip || 0).toFixed(2)}</td>
+                        <td class="p-3 text-right font-black text-emerald-400 text-sm">R$ ${Number(f.valor_total || 0).toFixed(2)}</td>
                         <td class="p-3 text-center whitespace-nowrap no-print">
-                            <a href="${f.pdf_url}" target="_blank" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition-all shadow-sm">
-                                <i class="fa-solid fa-file-pdf"></i> PDF
-                            </a>
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button" onclick="filtrarPorFatura(${isAberto ? 'null' : f.id})" title="${isAberto ? 'Filtrar gráficos pelo ciclo atual' : 'Analisar este ciclo nos gráficos'}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 transition-all shadow-sm">
+                                    <i class="fa-solid fa-magnifying-glass-chart"></i>
+                                </button>
+                                ${btnEditar}
+                                <a href="${f.pdf_url}" target="_blank" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition-all shadow-sm">
+                                    <i class="fa-solid fa-file-pdf"></i> PDF
+                                </a>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -684,7 +753,7 @@
             csv += "Referencia;Periodo;Leitura Inicial;Leitura Final;Consumo (kWh);Energia (R$);Bandeira (R$);ICMS (R$);PIS/COFINS (R$);COSIP (R$);Total Fatura (R$)\n";
 
             dadosAtuais.faturas.forEach(f => {
-                csv += `"${f.mes_referencia}";"${f.periodo}";${f.leitura_inicial.toFixed(2).replace('.', ',')};${f.leitura_final.toFixed(2).replace('.', ',')};${f.consumo_kwh.toFixed(2).replace('.', ',')};${f.bruto_energia.toFixed(2).replace('.', ',')};${f.bruto_bandeira.toFixed(2).replace('.', ',')};${f.icms.toFixed(2).replace('.', ',')};${f.pis_cofins.toFixed(2).replace('.', ',')};${f.cosip.toFixed(2).replace('.', ',')};${f.valor_total.toFixed(2).replace('.', ',')}\n`;
+                csv += `"${f.mes_referencia}";"${f.periodo}";${Number(f.leitura_inicial || 0).toFixed(2).replace('.', ',')};${Number(f.leitura_final || 0).toFixed(2).replace('.', ',')};${Number(f.consumo_kwh || 0).toFixed(2).replace('.', ',')};${Number(f.bruto_energia || 0).toFixed(2).replace('.', ',')};${Number(f.bruto_bandeira || 0).toFixed(2).replace('.', ',')};${Number(f.icms || 0).toFixed(2).replace('.', ',')};${Number(f.pis_cofins || 0).toFixed(2).replace('.', ',')};${Number(f.cosip || 0).toFixed(2).replace('.', ',')};${Number(f.valor_total || 0).toFixed(2).replace('.', ',')}\n`;
             });
 
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -696,6 +765,277 @@
             link.click();
             document.body.removeChild(link);
         }
+
+        function abrirModalEditarFaturaAnalytics(faturaId) {
+            const lista = (dadosAtuais && dadosAtuais.faturas) ? dadosAtuais.faturas : [];
+            const f = lista.find(item => item.id === faturaId);
+            if (!f) return;
+            if (f.edicao_bloqueada) {
+                alert(f.motivo_bloqueio || 'Edição inativada após 5 dias da confirmação como Fechada.');
+                return;
+            }
+            const det = f.detalhes || {};
+            const snap = det.tarifas_snapshot || {};
+
+            document.getElementById('an_ef_id').value = f.id;
+            document.getElementById('an_ef_mes_ref').value = f.mes_referencia || '';
+            document.getElementById('an_ef_status').value = f.status_fatura || 'fechada';
+            document.getElementById('an_ef_observacao').value = f.observacao || '';
+            document.getElementById('an_ef_data_ini').value = f.data_inicio_iso || '';
+            document.getElementById('an_ef_data_fim').value = f.data_fim_iso || '';
+            document.getElementById('an_ef_leitura_ini').value = Number(f.leitura_inicial || 0).toFixed(2);
+            document.getElementById('an_ef_leitura_fim').value = Number(f.leitura_final || 0).toFixed(2);
+            document.getElementById('an_ef_bandeira').value = snap.bandeira_tipo || det.bandeira_tipo || 'verde';
+            document.getElementById('an_ef_tarifa').value = snap.tarifa ?? det.tarifa ?? 0.79;
+            document.getElementById('an_ef_cosip').value = snap.cosip ?? det.cosip ?? f.cosip ?? 12.50;
+            document.getElementById('an_ef_pis').value = snap.pis ?? 0.9;
+            document.getElementById('an_ef_cofins').value = snap.cofins ?? 4.2;
+
+            const fb = document.getElementById('an_ef_hist_feedback');
+            if (fb) fb.className = 'hidden text-[11px] px-2.5 py-1.5 rounded-lg border';
+            atualizarLabelObservacaoAnalytics();
+            renderizarHistoricoAlteracoesAnalytics(det.historico_alteracoes);
+            atualizarConsumoEdicaoAnalytics();
+            document.getElementById('modal-editar-fatura-analytics').classList.remove('hidden');
+        }
+
+        function atualizarLabelObservacaoAnalytics() {
+            const stEl = document.getElementById('an_ef_status');
+            const lblEl = document.getElementById('an_ef_obs_label');
+            if (!stEl || !lblEl) return;
+            lblEl.innerText = stEl.value === 'analise'
+                ? 'Motivo da Contestação / Análise'
+                : 'Nota / Resolução do Fechamento (opcional — limpe se era rascunho de análise)';
+        }
+
+        function renderizarHistoricoAlteracoesAnalytics(lista) {
+            const wrap = document.getElementById('an_ef_hist_alteracoes_wrap');
+            const ul = document.getElementById('an_ef_hist_alteracoes_list');
+            if (!wrap || !ul) return;
+            if (!Array.isArray(lista) || lista.length === 0) {
+                wrap.classList.add('hidden');
+                ul.innerHTML = '';
+                return;
+            }
+            ul.innerHTML = lista.slice().reverse().map(item => {
+                const alts = Array.isArray(item.alteracoes) ? item.alteracoes.join(' • ') : '';
+                const obs = item.observacao ? ` — <em>${item.observacao}</em>` : '';
+                return `<li class="border-b border-slate-800/60 pb-1 last:border-b-0"><strong class="text-slate-200">${item.data || ''}</strong>: ${alts}${obs}</li>`;
+            }).join('');
+            wrap.classList.remove('hidden');
+        }
+
+        function fecharModalEditarFaturaAnalytics() {
+            document.getElementById('modal-editar-fatura-analytics').classList.add('hidden');
+        }
+
+        function atualizarConsumoEdicaoAnalytics() {
+            const li = parseFloat(document.getElementById('an_ef_leitura_ini').value) || 0;
+            const lf = parseFloat(document.getElementById('an_ef_leitura_fim').value) || 0;
+            document.getElementById('an_ef_consumo_preview').value = `${Math.max(0, lf - li).toFixed(2)} kWh`;
+        }
+
+        async function puxarLeiturasAnalytics() {
+            const di = document.getElementById('an_ef_data_ini').value;
+            const df = document.getElementById('an_ef_data_fim').value;
+            const fb = document.getElementById('an_ef_hist_feedback');
+            const btn = document.getElementById('btn_an_puxar_hist');
+            if (!di || !df) {
+                if (fb) {
+                    fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300';
+                    fb.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> Selecione a Data Início e a Data de Fechamento primeiro.';
+                }
+                return;
+            }
+            if (btn) btn.disabled = true;
+            if (fb) {
+                fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300';
+                fb.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Consultando leituras gravadas no banco para este período...';
+            }
+            try {
+                const res = await fetch(`/api/faturas/leituras-periodo?data_inicio=${di}&data_fim=${df}`);
+                const json = await res.json();
+                if (json.encontrado) {
+                    const antIni = parseFloat(document.getElementById('an_ef_leitura_ini').value) || 0;
+                    const antFim = parseFloat(document.getElementById('an_ef_leitura_fim').value) || 0;
+                    const novIni = Number(json.leitura_inicial);
+                    const novFim = Number(json.leitura_final);
+                    document.getElementById('an_ef_leitura_ini').value = novIni.toFixed(2);
+                    document.getElementById('an_ef_leitura_fim').value = novFim.toFixed(2);
+                    atualizarConsumoEdicaoAnalytics();
+                    const mudou = Math.abs(antIni - novIni) > 0.009 || Math.abs(antFim - novFim) > 0.009;
+                    if (fb) {
+                        fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+                        fb.innerHTML = mudou
+                            ? `<i class="fa-solid fa-circle-check mr-1"></i> Leituras atualizadas pelo histórico (${json.registros} medições: <strong>${novIni.toFixed(2)}</strong> → <strong>${novFim.toFixed(2)} kWh</strong>).`
+                            : `<i class="fa-solid fa-circle-check mr-1"></i> Histórico consultado (${json.registros} medições): os campos já estão com os valores exatos do período (<strong>${novIni.toFixed(2)}</strong> → <strong>${novFim.toFixed(2)} kWh</strong>).`;
+                    }
+                } else {
+                    if (fb) {
+                        fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300';
+                        fb.innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1"></i> Nenhuma medição encontrada no histórico do banco para o intervalo selecionado.';
+                    }
+                }
+            } catch (e) {
+                if (fb) {
+                    fb.className = 'text-[11px] px-2.5 py-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300';
+                    fb.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1"></i> Erro ao consultar histórico: ${e}`;
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function salvarEdicaoFaturaAnalytics(event) {
+            event.preventDefault();
+            const id = document.getElementById('an_ef_id').value;
+            const fd = new FormData();
+            fd.append('mes_referencia', document.getElementById('an_ef_mes_ref').value);
+            fd.append('status_fatura', document.getElementById('an_ef_status').value);
+            fd.append('observacao', document.getElementById('an_ef_observacao').value);
+            fd.append('data_inicio', document.getElementById('an_ef_data_ini').value);
+            fd.append('data_fim', document.getElementById('an_ef_data_fim').value);
+            fd.append('leitura_inicial', document.getElementById('an_ef_leitura_ini').value);
+            fd.append('leitura_final', document.getElementById('an_ef_leitura_fim').value);
+            fd.append('bandeira_tipo', document.getElementById('an_ef_bandeira').value);
+            fd.append('tarifa', document.getElementById('an_ef_tarifa').value);
+            fd.append('cosip', document.getElementById('an_ef_cosip').value);
+            fd.append('pis', document.getElementById('an_ef_pis').value);
+            fd.append('cofins', document.getElementById('an_ef_cofins').value);
+            try {
+                const res = await fetch(`/api/faturas/${id}/editar`, { method: 'POST', body: fd });
+                const json = await res.json();
+                alert(json.mensagem);
+                if (json.status === 'sucesso') {
+                    fecharModalEditarFaturaAnalytics();
+                    carregarAnalytics(periodoAtual);
+                }
+            } catch (e) {
+                alert("Erro ao salvar correção: " + e);
+            }
+        }
     </script>
+
+    <!-- Modal de Correção / Análise de Fatura (Analytics) -->
+    <div id="modal-editar-fatura-analytics"
+        class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-xl rounded-2xl p-6 shadow-2xl relative space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                        <i class="fa-solid fa-pen-to-square text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Corrigir Fatura / Marcar em Análise</h3>
+                        <p class="text-[11px] text-slate-400">Ajuste datas de ciclo, leituras, tarifas, bandeira ou conteste valores</p>
+                    </div>
+                </div>
+                <button type="button" onclick="fecharModalEditarFaturaAnalytics()"
+                    class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-all">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+            <form onsubmit="salvarEdicaoFaturaAnalytics(event)" class="space-y-3.5">
+                <input type="hidden" id="an_ef_id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Mês de Referência</label>
+                        <input type="text" id="an_ef_mes_ref" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Situação da Fatura</label>
+                        <select id="an_ef_status" onchange="atualizarLabelObservacaoAnalytics()" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-semibold outline-none">
+                            <option value="fechada">Fechada (Confirmada)</option>
+                            <option value="analise">Em Análise / Contestada</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1 leading-snug">Após 5 dias como <strong>Fechada (Confirmada)</strong>, a edição é inativada (ajustes futuros vão na próxima fatura).</p>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label id="an_ef_obs_label" class="block text-[11px] font-semibold text-slate-400">Observação / Motivo da Contestação</label>
+                        <button type="button" onclick="document.getElementById('an_ef_observacao').value=''" class="text-[10px] text-slate-400 hover:text-white underline">Limpar nota</button>
+                    </div>
+                    <input type="text" id="an_ef_observacao" placeholder="Ex: Divergência de bandeira ou conclusão da conferência" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                </div>
+                <div class="space-y-1.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Início</label>
+                            <input type="date" id="an_ef_data_ini" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Fechamento</label>
+                            <input type="date" id="an_ef_data_fim" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                        </div>
+                        <button type="button" id="btn_an_puxar_hist" onclick="puxarLeiturasAnalytics()"
+                            title="Consulta as medições gravadas pelo ESP32 entre as datas selecionadas e preenche automaticamente a Leitura Inicial e Final."
+                            class="w-full px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-all">
+                            <i class="fa-solid fa-database mr-1"></i> Buscar Leituras do Período
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-slate-400 leading-snug">
+                        <i class="fa-solid fa-circle-info text-cyan-400/80 mr-1"></i>
+                        Se a concessionária alterou as datas do ciclo, ajuste os dias acima e clique em <strong>Buscar Leituras do Período</strong> para preencher automaticamente os valores do medidor gravados nesse intervalo.
+                    </p>
+                    <div id="an_ef_hist_feedback" class="hidden text-[11px] px-2.5 py-1.5 rounded-lg border"></div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Inicial</label>
+                        <input type="number" step="0.01" id="an_ef_leitura_ini" required oninput="atualizarConsumoEdicaoAnalytics()" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Leitura Final</label>
+                        <input type="number" step="0.01" id="an_ef_leitura_fim" required oninput="atualizarConsumoEdicaoAnalytics()" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Consumo</label>
+                        <input type="text" id="an_ef_consumo_preview" readonly class="w-full bg-slate-950/60 border border-slate-800 text-emerald-400 font-bold p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Bandeira</label>
+                        <select id="an_ef_bandeira" class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs outline-none">
+                            <option value="verde">Verde</option>
+                            <option value="amarela">Amarela</option>
+                            <option value="vermelha1">Vermelha 1</option>
+                            <option value="vermelha2">Vermelha 2</option>
+                            <option value="escassez">Escassez</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Tarifa</label>
+                        <input type="number" step="0.0001" id="an_ef_tarifa" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">COSIP</label>
+                        <input type="number" step="0.01" id="an_ef_cosip" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">PIS (%)</label>
+                        <input type="number" step="0.01" id="an_ef_pis" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">COFINS (%)</label>
+                        <input type="number" step="0.01" id="an_ef_cofins" required class="w-full bg-slate-950 border border-slate-700 text-white p-2 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                </div>
+                <div id="an_ef_hist_alteracoes_wrap" class="hidden p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+                    <span class="text-[11px] font-bold text-indigo-300 block"><i class="fa-solid fa-clock-rotate-left mr-1"></i> Histórico de Análise e Correções desta Fatura</span>
+                    <ul id="an_ef_hist_alteracoes_list" class="text-[10px] text-slate-300 space-y-1 max-h-28 overflow-y-auto"></ul>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400">
+                    <i class="fa-solid fa-shield-halved text-indigo-400 mr-1"></i>
+                    Esta correção é <strong>100% isolada</strong>: altera apenas esta fatura arquivada, sem interferir na leitura atual nem no ciclo em andamento.
+                </div>
+                <div class="flex items-center justify-end gap-2.5 pt-1">
+                    <button type="button" onclick="fecharModalEditarFaturaAnalytics()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg">Recalcular e Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>
